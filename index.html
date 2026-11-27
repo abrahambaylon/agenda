@@ -148,6 +148,28 @@ nav.tabs .mas{flex:none;width:52px;height:52px;border-radius:50%;background:var(
 .calrow .nom small{display:block;font-size:12px}
 .calrow input{width:22px;height:22px;accent-color:var(--accent)}
 .card select{width:100%;padding:11px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);font-weight:700;margin:4px 0 12px}
+.vistas{margin-top:10px}
+.vistas button{padding:7px}
+.semana{padding:0 18px 20px}
+.semana .dia{background:var(--card);border-radius:16px;padding:10px 12px 4px;margin-bottom:10px;box-shadow:var(--shadow)}
+.semana .dia.hoy{box-shadow:0 0 0 2px var(--accent),var(--shadow)}
+.semana .dh{display:flex;justify-content:space-between;align-items:baseline;width:100%;font-weight:800;padding-bottom:6px}
+.semana .dh small{color:var(--ink-3);font-weight:800;font-size:12px}
+.fila-ev{display:flex;gap:10px;align-items:center;width:100%;padding:8px 0;border-top:1px solid var(--line);text-align:left}
+.fila-ev .barra{width:5px;align-self:stretch;border-radius:3px;background:var(--c);flex:none}
+.fila-ev .hr{font-size:12px;font-weight:800;color:var(--ink-2);width:44px;flex:none}
+.fila-ev .tt{flex:1;font-weight:700;font-size:14px;line-height:1.25}
+.fila-ev.hecho .tt{text-decoration:line-through;color:var(--ink-3)}
+.semana .libre{border-top:1px solid var(--line);padding:8px 0;color:var(--ink-3);font-weight:700;font-size:13px}
+.mes{padding:0 8px 20px}
+.mes .cab,.mes .grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.mes .cab div{text-align:center;font-size:11px;font-weight:800;color:var(--ink-3);padding:2px 0 4px}
+.mes .celda{min-height:92px;background:var(--card);border-radius:10px;padding:4px 3px;overflow:hidden;text-align:left;display:block;width:100%}
+.mes .celda.fuera{opacity:.38}
+.mes .num{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 3px;border-radius:10px;font-size:12px;font-weight:800}
+.mes .celda.hoy .num{background:var(--accent);color:#fff}
+.mes .mini{display:block;font-size:10px;font-weight:700;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:3px solid var(--c);background:var(--c-bg);border-radius:3px;padding-left:3px;margin-top:2px}
+.mes .mas{display:block;font-size:10px;color:var(--ink-3);font-weight:800;margin-top:2px}
 .aviso{margin:10px 18px;padding:10px 14px;border-radius:12px;background:#FFF4D6;color:#6B4F00;font-weight:700;font-size:13px}
 </style>
 </head>
@@ -177,6 +199,7 @@ const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const fechaISO = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const horaTxt = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const MESES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const RR = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
 const RR_TXT = { MO: 'L', TU: 'M', WE: 'X', TH: 'J', FR: 'V', SA: 'S', SU: 'D' };
@@ -273,7 +296,7 @@ const guardarCfg = () => localStorage.setItem('cfg', JSON.stringify(cfg));
 const S = {
   token: localStorage.getItem('tok') || null,
   vence: +localStorage.getItem('tokv') || 0,
-  tab: 'hoy', dia: new Date(), eventos: [], tareas: [], rutinas: [],
+  tab: 'hoy', vista: localStorage.getItem('vista') || 'dia', rango: [], dia: new Date(), eventos: [], tareas: [], rutinas: [],
   calId: null, listaId: null, famId: null, famRol: null, yo: '', calNombre: '', miembros: null, invitado: '',
   hechos: new Set(JSON.parse(localStorage.getItem('hechos') || '[]')),
   cargando: false, error: null, hoja: null, foco: null,
@@ -396,11 +419,28 @@ async function eventosDe(params) {
   S.error = fallas.length ? 'No pude leer ' + fallas.join(' · ') + '.' : null;
   return [].concat(...res.filter(r => r.status === 'fulfilled').map(r => r.value));
 }
-async function cargarDia() {
+// Día, semana o mes: qué fechas abarca la vista actual.
+function rangoVista() {
+  const d = new Date(S.dia); d.setHours(0, 0, 0, 0);
+  const lunes = x => { const y = new Date(x); y.setDate(y.getDate() - ((y.getDay() + 6) % 7)); return y; };
+  if (S.vista === 'semana') { const a = lunes(d), b = new Date(a); b.setDate(b.getDate() + 7); return [a, b]; }
+  const primero = new Date(d.getFullYear(), d.getMonth(), 1), a = lunes(primero);
+  const ultimo = new Date(d.getFullYear(), d.getMonth() + 1, 0), b = lunes(ultimo); b.setDate(b.getDate() + 7);
+  return [a, b];
+}
+const claveRango = () => 'cache:' + S.vista + ':' + fechaISO(rangoVista()[0]);
+async function cargarRango() {
+  const [a, b] = rangoVista();
+  const q = new URLSearchParams({ timeMin: a.toISOString(), timeMax: b.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '250' });
+  S.rango = await eventosDe(q);
+  try { localStorage.setItem(claveRango(), JSON.stringify(S.rango)); } catch (_) {}
+}
+async function cargarDia() { return S.vista === 'dia' ? cargarDiaSolo() : cargarRango(); }
+async function cargarDiaSolo() {
   const ini = new Date(S.dia); ini.setHours(0, 0, 0, 0);
   const fin = new Date(ini); fin.setDate(fin.getDate() + 1);
   const q = new URLSearchParams({ timeMin: ini.toISOString(), timeMax: fin.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '60' });
-  S.eventos = await eventosDe(q);
+  S.eventos = eventosDelDia(await eventosDe(q), S.dia);
   localStorage.setItem('cache:' + fechaISO(S.dia), JSON.stringify(S.eventos));
 }
 async function cargarTareas(reintento) {
@@ -431,7 +471,10 @@ async function cargarTodo() {
   if (S.bienvenidaFam) { S.bienvenidaFam = false; festejar('¡Ya estás en la agenda familiar! 👨‍👩‍👧', true); }
 }
 async function recargarDia() {
-  S.scroll = true; S.eventos = JSON.parse(localStorage.getItem('cache:' + fechaISO(S.dia)) || '[]'); render();
+  S.scroll = true;
+  if (S.vista === 'dia') S.eventos = JSON.parse(localStorage.getItem('cache:' + fechaISO(S.dia)) || '[]');
+  else S.rango = JSON.parse(localStorage.getItem(claveRango()) || '[]');
+  render();
   try { await cargarDia(); } catch (e) { S.error = String(e.message || e); } render();
 }
 
@@ -479,14 +522,14 @@ function render() {
   app.append(cabecera());
   if (!tokenValido()) app.append(h('button', { class: 'reconectar', onclick: login }, '🔄 Tu sesión de Google se pausó. Toca aquí para reconectar.'));
   else if (S.error && S.error !== 'SIN_SESION') app.append(h('div', { class: 'aviso' }, '⚠️ ' + S.error));
-  if (S.tab === 'hoy') app.append(vistaHoy());
+  if (S.tab === 'hoy') app.append(S.vista === 'semana' ? vistaSemana() : S.vista === 'mes' ? vistaMes() : vistaHoy());
   else if (S.tab === 'pend') app.append(vistaPendientes());
   else if (S.tab === 'rut') app.append(vistaRutinas());
   else if (S.tab === 'aj') app.append(vistaAjustes());
   app.append(tabs());
   if (S.hoja) app.append(S.hoja());
   if (S.foco) app.append(vistaFoco());
-  if (S.scroll && S.tab === 'hoy' && !S.cargando) { S.scroll = false; const l = $('.tl .ahora-linea'); if (l) setTimeout(() => l.scrollIntoView({ block: 'center' }), 50); }
+  if (S.scroll && S.tab === 'hoy' && S.vista === 'dia' && !S.cargando) { S.scroll = false; const l = $('.tl .ahora-linea'); if (l) setTimeout(() => l.scrollIntoView({ block: 'center' }), 50); }
 }
 
 function vistaConfig() {
@@ -511,15 +554,80 @@ function vistaPortada() {
     h('p', { style: 'margin-top:28px;font-size:13px' }, h('a', { href: 'privacidad.html', style: 'color:var(--ink-3)' }, 'Política de privacidad')));
 }
 function cabecera() {
-  const d = S.dia, hoy = fechaISO(d) === fechaISO(new Date());
-  const titulo = S.tab === 'hoy' ? (hoy ? 'Hoy' : `${DIAS[d.getDay()]} ${d.getDate()}`) : S.tab === 'pend' ? 'Pendientes' : S.tab === 'aj' ? 'Ajustes' : 'Rutinas';
+  const d = S.dia, hoyD = new Date();
+  let titulo, enHoy;
+  if (S.tab !== 'hoy') titulo = S.tab === 'pend' ? 'Pendientes' : S.tab === 'aj' ? 'Ajustes' : 'Rutinas';
+  else if (S.vista === 'semana') {
+    const [a, b] = rangoVista(), z = new Date(b); z.setDate(z.getDate() - 1);
+    enHoy = hoyD >= a && hoyD < b;
+    titulo = a.getMonth() === z.getMonth() ? `${a.getDate()}–${z.getDate()} ${MESES[a.getMonth()]}` : `${a.getDate()} ${MESES[a.getMonth()]}–${z.getDate()} ${MESES[z.getMonth()]}`;
+  } else if (S.vista === 'mes') {
+    enHoy = d.getMonth() === hoyD.getMonth() && d.getFullYear() === hoyD.getFullYear();
+    titulo = cap(MESES_L[d.getMonth()]) + (d.getFullYear() !== hoyD.getFullYear() ? ' ' + d.getFullYear() : '');
+  } else { enHoy = fechaISO(d) === fechaISO(hoyD); titulo = enHoy ? 'Hoy' : `${DIAS[d.getDay()]} ${d.getDate()}`; }
+  const mover = n => {
+    if (S.vista === 'semana') S.dia.setDate(S.dia.getDate() + 7 * n);
+    else if (S.vista === 'mes') S.dia = new Date(S.dia.getFullYear(), S.dia.getMonth() + n, 1);
+    else S.dia.setDate(S.dia.getDate() + n);
+    recargarDia();
+  };
+  const sub = S.tab === 'hoy' && S.vista !== 'dia' ? (S.cargando ? 'actualizando…' : (S.calNombre || 'Agenda'))
+    : `${cap(DIAS[d.getDay()])} ${d.getDate()} de ${MESES[d.getMonth()]} · ${S.cargando ? 'actualizando…' : (S.calNombre || 'Agenda')}`;
   return h('header', {}, h('div', { class: 'top' },
-    h('div', {}, h('h1', {}, titulo), h('small', {}, `${cap(DIAS[d.getDay()])} ${d.getDate()} de ${MESES[d.getMonth()]} · ${S.cargando ? 'actualizando…' : (S.calNombre || 'Agenda')}`)),
+    h('div', {}, h('h1', {}, titulo), h('small', {}, sub)),
     S.tab === 'hoy' ? h('div', { class: 'nav' },
-      h('button', { onclick: () => { S.dia.setDate(S.dia.getDate() - 1); recargarDia(); } }, '‹'),
-      hoy ? null : h('button', { class: 'hoy', onclick: () => { S.dia = new Date(); recargarDia(); } }, 'Hoy'),
-      h('button', { onclick: () => { S.dia.setDate(S.dia.getDate() + 1); recargarDia(); } }, '›'))
-      : h('button', { class: 'avatar', onclick: cargarTodo, title: 'Actualizar' }, '↻')));
+      h('button', { onclick: () => mover(-1) }, '‹'),
+      enHoy ? null : h('button', { class: 'hoy', onclick: () => { S.dia = new Date(); recargarDia(); } }, 'Hoy'),
+      h('button', { onclick: () => mover(1) }, '›'))
+      : h('button', { class: 'avatar', onclick: cargarTodo, title: 'Actualizar' }, '↻')),
+    S.tab === 'hoy' ? h('div', { class: 'segm vistas' }, [['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes']].map(([k, n]) =>
+      h('button', { class: S.vista === k ? 'on' : '', onclick: () => cambiarVista(k) }, n))) : null);
+}
+function cambiarVista(v, fecha) {
+  S.vista = v; localStorage.setItem('vista', v);
+  if (fecha) S.dia = new Date(fecha);
+  recargarDia();
+}
+
+/* ----- SEMANA y MES ----- */
+// Eventos que tocan un día (sirve para los de varios días o de todo el día).
+function eventosDelDia(lista, dia) {
+  const a = new Date(dia); a.setHours(0, 0, 0, 0); const b = new Date(a); b.setDate(b.getDate() + 1);
+  return lista.filter(e => iniDe(e) < b && finDe(e) > a)
+    .sort((x, y) => (esTodoElDia(y) - esTodoElDia(x)) || (iniDe(x) - iniDe(y)));
+}
+function vistaSemana() {
+  const sec = h('div', { class: 'semana' }), [a] = rangoVista(), hoy = fechaISO(new Date());
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(a); d.setDate(a.getDate() + i);
+    const evs = eventosDelDia(S.rango, d);
+    const caja = h('div', { class: 'dia' + (fechaISO(d) === hoy ? ' hoy' : '') },
+      h('button', { class: 'dh', onclick: () => cambiarVista('dia', d) }, `${cap(DIAS[d.getDay()])} ${d.getDate()}`, h('small', {}, evs.length ? `${evs.length} ›` : '›')));
+    if (!evs.length) caja.append(h('div', { class: 'libre' }, 'Libre'));
+    for (const e of evs) {
+      const c = colorDe(e);
+      caja.append(h('button', { class: 'fila-ev' + (S.hechos.has(claveHecho(e)) ? ' hecho' : ''), style: `--c:${c}`, onclick: () => abrirDetalle(e) },
+        h('span', { class: 'barra' }), h('span', { class: 'hr' }, esTodoElDia(e) ? 'día' : horaTxt(iniDe(e))),
+        h('span', { class: 'tt' }, conEmoji(e.summary || '(sin título)', catDe(e)) + (e._fam ? ' 👨‍👩‍👧' : ''))));
+    }
+    sec.append(caja);
+  }
+  if (S.cargando && !S.rango.length) sec.prepend(h('div', { class: 'vacio' }, 'Cargando…'));
+  return sec;
+}
+function vistaMes() {
+  const sec = h('div', { class: 'mes' }), [a, b] = rangoVista(), hoy = fechaISO(new Date()), mesActual = S.dia.getMonth();
+  sec.append(h('div', { class: 'cab' }, ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(x => h('div', {}, x))));
+  const grid = h('div', { class: 'grid' });
+  for (let d = new Date(a); d < b; d.setDate(d.getDate() + 1)) {
+    const dia = new Date(d), evs = eventosDelDia(S.rango, dia), max = 3;
+    grid.append(h('button', { class: 'celda' + (dia.getMonth() !== mesActual ? ' fuera' : '') + (fechaISO(dia) === hoy ? ' hoy' : ''), onclick: () => cambiarVista('dia', dia) },
+      h('span', { class: 'num' }, String(dia.getDate())),
+      evs.slice(0, max).map(e => { const c = colorDe(e); return h('span', { class: 'mini', style: `--c:${c};--c-bg:${alfa(c, .16)}` }, conEmoji(e.summary || '', catDe(e))); }),
+      evs.length > max ? h('span', { class: 'mas' }, `+${evs.length - max}`) : null));
+  }
+  sec.append(grid);
+  return sec;
 }
 
 /* ----- HOY ----- */
