@@ -170,6 +170,7 @@ nav.tabs .mas{flex:none;width:52px;height:52px;border-radius:50%;background:var(
 .mes .celda.hoy .num{background:var(--accent);color:#fff}
 .mes .mini{display:block;font-size:10px;font-weight:700;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:3px solid var(--c);background:var(--c-bg);border-radius:3px;padding-left:3px;margin-top:2px}
 .mes .mas{display:block;font-size:10px;color:var(--ink-3);font-weight:800;margin-top:2px}
+.lapiz{padding:4px 6px;font-size:15px;opacity:.7}
 .aviso{margin:10px 18px;padding:10px 14px;border-radius:12px;background:#FFF4D6;color:#6B4F00;font-weight:700;font-size:13px}
 </style>
 </head>
@@ -325,6 +326,7 @@ function login() {
   // prompt '' = si ya dio permiso, Google solo confirma y cierra (sin volver a elegir cuenta).
   tokenClient.requestAccessToken(Object.assign({ prompt: '' }, perfil.yo ? { login_hint: perfil.yo } : {}));
 }
+const tituloAgenda = () => cfg.titulo || S.calNombre || 'Agenda';
 const tokenValido = () => !!S.token && Date.now() < S.vence;
 // Lo mínimo para mostrar la agenda aunque la sesión de Google se haya pausado.
 const leerPerfil = () => { try { return JSON.parse(localStorage.getItem('perfil') || '{}'); } catch (_) { return {}; } };
@@ -374,7 +376,7 @@ async function resolverIds() {
   if (!mio && cfg.calId) { delete cfg.calId; guardarCfg(); }
   for (const n of preferidos) { if (mio) break; mio = propios.find(c => nombre(c) === n) || null; }
   if (!mio) mio = await api(`${CAL}/calendars`, { method: 'POST', body: JSON.stringify({ summary: 'Mi agenda', timeZone: tz }) });
-  S.calId = mio.id; S.calNombre = mio.summaryOverride || mio.summary;
+  S.calId = mio.id; S.calNombre = mio.primary ? 'Mi agenda' : (mio.summaryOverride || mio.summary);
   // Familia: el que tenga guardado o el que se llame «Familia Villalobos» (propio o compartido).
   if (cfg.famId && !lista.some(c => c.id === cfg.famId)) { delete cfg.famId; guardarCfg(); }
   const fam = cfg.famId === 'ninguno' ? null : lista.find(c => c.id === cfg.famId) || lista.find(c => nombre(c) === FAMILIA.toLowerCase());
@@ -571,8 +573,8 @@ function cabecera() {
     else S.dia.setDate(S.dia.getDate() + n);
     recargarDia();
   };
-  const sub = S.tab === 'hoy' && S.vista !== 'dia' ? (S.cargando ? 'actualizando…' : (S.calNombre || 'Agenda'))
-    : `${cap(DIAS[d.getDay()])} ${d.getDate()} de ${MESES[d.getMonth()]} · ${S.cargando ? 'actualizando…' : (S.calNombre || 'Agenda')}`;
+  const sub = S.tab === 'hoy' && S.vista !== 'dia' ? (S.cargando ? 'actualizando…' : tituloAgenda())
+    : `${cap(DIAS[d.getDay()])} ${d.getDate()} de ${MESES[d.getMonth()]} · ${S.cargando ? 'actualizando…' : tituloAgenda()}`;
   return h('header', {}, h('div', { class: 'top' },
     h('div', {}, h('h1', {}, titulo), h('small', {}, sub)),
     S.tab === 'hoy' ? h('div', { class: 'nav' },
@@ -793,7 +795,12 @@ function vistaAjustes() {
   const tarjeta = (...k) => h('div', { class: 'card' }, ...k);
   sec.append(h('h2', {}, '👤 Tu cuenta'), tarjeta(
     h('b', {}, S.yo || '—'),
-    h('small', { style: 'display:block' }, `Tu agenda: ${S.calNombre || '—'} · Tus pendientes: ${cfg.lista || 'Pendientes'}`),
+    h('small', { style: 'display:block' }, `Lo tuyo se guarda en: ${nombreCal(infoCal(S.calId)) || '—'} · Tus pendientes: ${cfg.lista || 'Pendientes'}`),
+    h('p', { class: 'nota', style: 'margin:12px 0 4px' }, 'Nombre de tu agenda (sale arriba en la app):'),
+    h('div', { class: 'agregar', style: 'margin:0' },
+      h('input', { id: 'titulo-agenda', value: tituloAgenda(), maxlength: '40', enterkeyhint: 'done',
+        onkeydown: e => { if (e.key === 'Enter') e.target.blur(); },
+        onchange: e => { const v = e.target.value.trim(); if (v) cfg.titulo = v; else delete cfg.titulo; guardarCfg(); festejar('Nombre guardado ✏️'); render(); } })),
     h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => { if (confirm('¿Cerrar sesión de Google en este celular?')) { S.token = null; ['tok', 'tokv', 'yaEntro', 'perfil', 'cache:tareas', 'cache:rutinas'].forEach(k => localStorage.removeItem(k)); render(); } } }, 'Cerrar sesión')));
   sec.append(h('h2', {}, '📅 Calendarios'), tarjetaCalendarios());
   sec.append(h('h2', {}, '👨‍👩‍👧 Familia'));
@@ -843,6 +850,16 @@ async function compartirEnlace(link) {
   try { await navigator.clipboard.writeText(texto); festejar('Enlace copiado 📋'); } catch (_) { prompt('Copia este enlace:', link); }
 }
 
+// Renombrar: si es tuyo cambia el nombre en Google para todos; si es compartido, solo como lo ves tú.
+async function renombrarCal(c) {
+  const actual = nombreCal(c), nuevo = (prompt(`Nuevo nombre para «${actual}»:`, actual) || '').trim();
+  if (!nuevo || nuevo === actual) return;
+  try {
+    if (c.accessRole === 'owner') await api(`${CAL}/calendars/${encodeURIComponent(c.id)}`, { method: 'PATCH', body: JSON.stringify({ summary: nuevo }) });
+    else await api(`${CAL}/users/me/calendarList/${encodeURIComponent(c.id)}`, { method: 'PATCH', body: JSON.stringify({ summaryOverride: nuevo }) });
+    festejar('Nombre cambiado ✏️'); await cargarTodo();
+  } catch (e) { S.error = 'No pude cambiar el nombre: ' + e.message; render(); }
+}
 function tarjetaCalendarios() {
   const todos = (S.calendarios || []).slice().sort((a, b) => (b.primary ? 1 : 0) - (a.primary ? 1 : 0) || nombreCal(a).localeCompare(nombreCal(b)));
   const escribibles = todos.filter(c => ['owner', 'writer'].includes(c.accessRole));
@@ -862,7 +879,7 @@ function tarjetaCalendarios() {
     const on = fijo || (cfg.verCals || []).includes(c.id);
     t.append(h('label', { class: 'calrow' },
       h('span', { class: 'dot', style: `background:${c.backgroundColor || '#999'}` }),
-      h('span', { class: 'nom' }, nombreCal(c), h('small', {}, fijo ? (c.id === S.calId ? 'aquí se guarda lo tuyo' : 'familiar') : c.primary ? c.id : rolTxt(c))),
+      h('span', { class: 'nom' }, nombreCal(c), c.primary ? null : h('button', { class: 'lapiz', title: 'Cambiar nombre', onclick: ev => { ev.preventDefault(); renombrarCal(c); } }, '✏️'), h('small', {}, fijo ? (c.id === S.calId ? 'aquí se guarda lo tuyo' : 'familiar') : c.primary ? c.id : rolTxt(c))),
       h('input', Object.assign({ type: 'checkbox', onchange: e => {
         cfg.verCals = (cfg.verCals || []).filter(id => id !== c.id).concat(e.target.checked ? [c.id] : []); cambiar();
       } }, on ? { checked: '' } : {}, fijo ? { disabled: '' } : {}))));
