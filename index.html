@@ -141,6 +141,13 @@ nav.tabs .mas{flex:none;width:52px;height:52px;border-radius:50%;background:var(
 .famtoggle.on span{background:#E67C73;border-color:#E67C73}
 .tl .ev.fam{background-image:repeating-linear-gradient(-45deg,transparent 0 9px,rgba(255,255,255,.5) 9px 13px)}
 .reconectar{display:block;width:calc(100% - 36px);margin:0 18px 12px;padding:12px 14px;border-radius:14px;background:#FFF4D6;color:#6B4F00;font-weight:800;font-size:14px;text-align:left}
+.calrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.calrow:last-child{border-bottom:0}
+.calrow .dot{width:14px;height:14px;border-radius:50%;flex:none}
+.calrow .nom{flex:1;font-weight:800;font-size:14px;line-height:1.2}
+.calrow .nom small{display:block;font-size:12px}
+.calrow input{width:22px;height:22px;accent-color:var(--accent)}
+.card select{width:100%;padding:11px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);font-weight:700;margin:4px 0 12px}
 .aviso{margin:10px 18px;padding:10px 14px;border-radius:12px;background:#FFF4D6;color:#6B4F00;font-weight:700;font-size:13px}
 </style>
 </head>
@@ -184,7 +191,7 @@ const CATS = [
   { id: 'casa', nombre: 'Casa', color: 2 }, { id: 'personal', nombre: 'Personal', color: 5 },
   { id: 'salud', nombre: 'Salud', color: 10 }, { id: 'trabajo', nombre: 'Trabajo', color: 7 },
 ];
-const colorDe = ev => COLORES[ev.colorId] || (ev._fam ? '#E67C73' : '#8E8E93');
+const colorDe = ev => COLORES[ev.colorId] || ev._calColor || (ev._fam ? '#E67C73' : '#8E8E93');
 
 /* ---------- emoji automático según lo que escribas ---------- */
 const EMOJIS = [
@@ -206,7 +213,7 @@ const EMOJIS = [
   [/sukarne|ganadera|proveedor|pedido|abastecedora|mercanc/, '📦'], [/carnicer|sucursal|caja|corte|mostrador|tablajer|brisket|\bres\b|cerdo|pollo|carne/, '🥩'],
 ];
 const EMOJI_CAT = { carniceria: '🥩', escuela: '🎓', casa: '🏠', personal: '✨', salud: '💚', trabajo: '💼' };
-const tieneEmoji = s => /^\p{Extended_Pictographic}/u.test(s || '');
+const tieneEmoji = s => /\p{Extended_Pictographic}/u.test(s || '');  // si ya trae uno en cualquier parte, no se agrega otro
 function emojiPara(titulo, cat) {
   if (tieneEmoji(titulo)) return '';            // ya trae uno (p. ej. lo puso el bot)
   const t = (titulo || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -299,7 +306,7 @@ const tokenValido = () => !!S.token && Date.now() < S.vence;
 // Lo mínimo para mostrar la agenda aunque la sesión de Google se haya pausado.
 const leerPerfil = () => { try { return JSON.parse(localStorage.getItem('perfil') || '{}'); } catch (_) { return {}; } };
 function guardarPerfil() {
-  localStorage.setItem('perfil', JSON.stringify({ yo: S.yo, calId: S.calId, calNombre: S.calNombre, famId: S.famId, famRol: S.famRol, listaId: S.listaId }));
+  localStorage.setItem('perfil', JSON.stringify({ yo: S.yo, calId: S.calId, calNombre: S.calNombre, famId: S.famId, famRol: S.famRol, listaId: S.listaId, calendarios: (S.calendarios || []).map(c => ({ id: c.id, summary: c.summary, summaryOverride: c.summaryOverride, backgroundColor: c.backgroundColor, accessRole: c.accessRole, primary: c.primary })) }));
 }
 function cargarCache() {
   Object.assign(S, leerPerfil());
@@ -313,7 +320,11 @@ async function api(url, opc = {}) {
   if (!tokenValido()) { S.token = null; render(); throw new Error('SIN_SESION'); }
   const r = await fetch(url, { ...opc, headers: { Authorization: 'Bearer ' + S.token, 'Content-Type': 'application/json', ...(opc.headers || {}) } });
   if (r.status === 401) { S.token = null; localStorage.removeItem('tok'); render(); throw new Error('SIN_SESION'); }
-  if (!r.ok) throw new Error((await r.text()).slice(0, 200));
+  if (!r.ok) {
+    let msg = ''; try { const j = await r.json(); msg = (j.error && (j.error.message || j.error.status)) || ''; } catch (_) {}
+    const err = new Error(r.status === 404 ? 'no se encontró (borrado o sin acceso)' : r.status === 403 ? 'sin permiso' : `${r.status} ${msg}`.trim());
+    err.code = r.status; throw err;
+  }
   return r.status === 204 ? null : r.json();
 }
 const CAL = 'https://www.googleapis.com/calendar/v3';
@@ -334,13 +345,20 @@ async function resolverIds() {
   // Agenda personal: un calendario PROPIO (no compartido) con nombre conocido; si no hay, se crea.
   const propios = lista.filter(c => c.accessRole === 'owner' && !c.primary);
   const preferidos = [cfg.calendario, 'Agenda Villalobos', 'Mi agenda'].filter(Boolean).map(x => x.toLowerCase());
-  let mio = null;
-  for (const n of preferidos) { mio = propios.find(c => nombre(c) === n); if (mio) break; }
+  S.calendarios = lista.filter(c => !c.deleted);
+  // Si eligió en Ajustes dónde guardar lo suyo, se respeta (aunque sea su calendario principal).
+  let mio = cfg.calId ? lista.find(c => c.id === cfg.calId && ['owner', 'writer'].includes(c.accessRole)) || null : null;
+  if (!mio && cfg.calId) { delete cfg.calId; guardarCfg(); }
+  for (const n of preferidos) { if (mio) break; mio = propios.find(c => nombre(c) === n) || null; }
   if (!mio) mio = await api(`${CAL}/calendars`, { method: 'POST', body: JSON.stringify({ summary: 'Mi agenda', timeZone: tz }) });
   S.calId = mio.id; S.calNombre = mio.summaryOverride || mio.summary;
   // Familia: el que tenga guardado o el que se llame «Familia Villalobos» (propio o compartido).
-  const fam = lista.find(c => c.id === cfg.famId) || lista.find(c => nombre(c) === FAMILIA.toLowerCase());
+  if (cfg.famId && !lista.some(c => c.id === cfg.famId)) { delete cfg.famId; guardarCfg(); }
+  const fam = cfg.famId === 'ninguno' ? null : lista.find(c => c.id === cfg.famId) || lista.find(c => nombre(c) === FAMILIA.toLowerCase());
   S.famId = fam ? fam.id : null; S.famRol = fam ? fam.accessRole : null;
+  // Otros calendarios para ver (por omisión, su calendario principal de Google).
+  if (!Array.isArray(cfg.verCals)) { cfg.verCals = prim ? [prim.id] : []; guardarCfg(); }
+  cfg.verCals = cfg.verCals.filter(id => lista.some(c => c.id === id));
   // Pendientes: lista propia (se crea si no existe).
   const nomLista = cfg.lista || 'Pendientes';
   const ls = (await api(`${TSK}/users/@me/lists?maxResults=100`)).items || [];
@@ -349,14 +367,34 @@ async function resolverIds() {
   S.listaId = l.id;
   guardarPerfil();
 }
-const cals = () => [{ id: S.calId, fam: false }].concat(S.famId ? [{ id: S.famId, fam: true }] : []);
+const infoCal = id => (S.calendarios || []).find(c => c.id === id) || {};
+const nombreCal = c => c.primary ? 'Mi calendario principal' : (c.summaryOverride || c.summary || c.id);
+function cals() {
+  const lst = [{ id: S.calId, fam: false }];
+  if (S.famId) lst.push({ id: S.famId, fam: true });
+  for (const id of cfg.verCals || []) if (!lst.some(x => x.id === id)) lst.push({ id, fam: false, extra: true });
+  return lst.filter(x => x.id).map(x => Object.assign(x, { color: infoCal(x.id).backgroundColor, rol: infoCal(x.id).accessRole || (x.fam ? S.famRol : 'owner') }));
+}
 const puedeFamilia = () => !!S.famId && ['owner', 'writer'].includes(S.famRol);
 async function eventosDe(params) {
-  const res = await Promise.all(cals().map(async c => {
+  const lista = cals();
+  const res = await Promise.allSettled(lista.map(async c => {
     const r = await api(`${CAL}/calendars/${encodeURIComponent(c.id)}/events?${params}`);
-    return (r.items || []).filter(e => e.status !== 'cancelled').map(e => Object.assign(e, { _cal: c.id, _fam: c.fam }));
+    return (r.items || []).filter(e => e.status !== 'cancelled')
+      .map(e => Object.assign(e, { _cal: c.id, _fam: c.fam, _calColor: c.extra ? c.color : null, _rol: c.rol }));
   }));
-  return [].concat(...res);
+  const fallas = [];
+  res.forEach((r, i) => {
+    if (r.status !== 'rejected' || r.reason.message === 'SIN_SESION') return;
+    const nom = nombreCal(infoCal(lista[i].id)) || 'calendario';
+    if (r.reason.code === 404 && lista[i].extra) {  // ya no existe o perdió acceso: lo quitamos de la vista
+      cfg.verCals = (cfg.verCals || []).filter(id => id !== lista[i].id); guardarCfg();
+      fallas.push(`«${nom}» (ya no existe o no tienes acceso; lo quité de tu vista)`);
+    } else fallas.push(`«${nom}»: ${r.reason.message}`);
+  });
+  if (res.every(r => r.status === 'rejected') && res.length) throw res[0].reason;
+  S.error = fallas.length ? 'No pude leer ' + fallas.join(' · ') + '.' : null;
+  return [].concat(...res.filter(r => r.status === 'fulfilled').map(r => r.value));
 }
 async function cargarDia() {
   const ini = new Date(S.dia); ini.setHours(0, 0, 0, 0);
@@ -365,8 +403,17 @@ async function cargarDia() {
   S.eventos = await eventosDe(q);
   localStorage.setItem('cache:' + fechaISO(S.dia), JSON.stringify(S.eventos));
 }
-async function cargarTareas() {
-  const r = await api(`${TSK}/lists/${encodeURIComponent(S.listaId)}/tasks?showCompleted=false&maxResults=100`);
+async function cargarTareas(reintento) {
+  let r;
+  try { r = await api(`${TSK}/lists/${encodeURIComponent(S.listaId)}/tasks?showCompleted=false&maxResults=100`); }
+  catch (e) {
+    // La lista de pendientes ya no existe (la borraron): se busca o se crea otra y se reintenta una vez.
+    if (e.code !== 404 || reintento) { e.message = 'Pendientes: ' + e.message; throw e; }
+    const nom = cfg.lista || 'Pendientes';
+    const ls = (await api(`${TSK}/users/@me/lists?maxResults=100`)).items || [];
+    const l = ls.find(x => (x.title || '').toLowerCase() === nom.toLowerCase()) || await api(`${TSK}/users/@me/lists`, { method: 'POST', body: JSON.stringify({ title: nom }) });
+    S.listaId = l.id; guardarPerfil(); return cargarTareas(true);
+  }
   S.tareas = (r.items || []).filter(t => t.title).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1);
   localStorage.setItem('cache:tareas', JSON.stringify(S.tareas));
 }
@@ -378,7 +425,7 @@ async function cargarRutinas() {
 }
 async function cargarTodo() {
   S.cargando = true; S.error = null; S.scroll = true; render();
-  try { await resolverIds(); await Promise.all([cargarDia(), cargarTareas(), cargarRutinas()]); }
+  try { await resolverIds(); await cargarDia(); await Promise.all([cargarTareas(), cargarRutinas()]); }
   catch (e) { S.error = String(e.message || e); }
   S.cargando = false; render();
   if (S.bienvenidaFam) { S.bienvenidaFam = false; festejar('¡Ya estás en la agenda familiar! 👨‍👩‍👧', true); }
@@ -546,7 +593,7 @@ function abrirDetalle(e) {
     const c = colorDe(e), hecho = S.hechos.has(claveHecho(e));
     return h('div', { class: 'velo', onclick: ev => { if (ev.target.classList.contains('velo')) cerrarHoja(); } },
       h('div', { class: 'hoja' }, h('div', { class: 'asa' }),
-        h('div', { class: 'chip', style: `--c:${c};--c-bg:${alfa(c, .16)};display:inline-block;margin-bottom:8px` }, (CATS.find(x => x.id === catDe(e)) || {}).nombre || 'Evento') + (e._fam ? ' · 👨‍👩‍👧 Familia' : ''),
+        h('div', { class: 'chip', style: `--c:${c};--c-bg:${alfa(c, .16)};display:inline-block;margin-bottom:8px` }, ((CATS.find(x => x.id === catDe(e)) || {}).nombre || (e._calColor ? nombreCal(infoCal(e._cal)) : 'Evento')) + (e._fam ? ' · 👨‍👩‍👧 Familia' : '')),
         h('h3', {}, conEmoji(e.summary || '(sin título)', catDe(e))),
         h('p', { style: 'color:var(--ink-2);font-weight:700;margin:0' }, esTodoElDia(e) ? 'Todo el día' : `${horaTxt(iniDe(e))} – ${horaTxt(finDe(e))}` + (e.recurringEventId ? ' · 🔁 rutina' : '')),
         e.description ? h('p', { style: 'white-space:pre-wrap' }, e.description) : null,
@@ -555,7 +602,7 @@ function abrirDetalle(e) {
           h('button', { class: 'btn ' + (hecho ? '' : 'ok'), onclick: () => { marcarHecho(e); cerrarHoja(); } }, hecho ? 'Desmarcar' : '✓ Hecho')),
         h('div', { class: 'acciones' },
           e.htmlLink ? h('a', { class: 'btn', style: 'flex:1;text-align:center;text-decoration:none', href: e.htmlLink, target: '_blank' }, 'Abrir en Google') : null,
-          h('button', { class: 'btn', style: 'color:var(--accent)', onclick: async () => {
+          e._rol === 'reader' || e._rol === 'freeBusyReader' ? null : h('button', { class: 'btn', style: 'color:var(--accent)', onclick: async () => {
             const msg = e.recurringEventId ? '¿Borrar solo esta vez de la rutina? (la serie completa se borra en Rutinas)' : '¿Borrar este evento?';
             if (!confirm(msg)) return;
             try { await borrarEvento(e); cerrarHoja(); await cargarDia(); render(); } catch (er) { S.error = er.message; render(); }
@@ -640,6 +687,7 @@ function vistaAjustes() {
     h('b', {}, S.yo || '—'),
     h('small', { style: 'display:block' }, `Tu agenda: ${S.calNombre || '—'} · Tus pendientes: ${cfg.lista || 'Pendientes'}`),
     h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => { if (confirm('¿Cerrar sesión de Google en este celular?')) { S.token = null; ['tok', 'tokv', 'yaEntro', 'perfil', 'cache:tareas', 'cache:rutinas'].forEach(k => localStorage.removeItem(k)); render(); } } }, 'Cerrar sesión')));
+  sec.append(h('h2', {}, '📅 Calendarios'), tarjetaCalendarios());
   sec.append(h('h2', {}, '👨‍👩‍👧 Familia'));
   if (!S.famId) {
     sec.append(tarjeta(
@@ -648,7 +696,7 @@ function vistaAjustes() {
       h('p', { class: 'nota', style: 'margin-top:12px' }, '¿Tu pareja ya la creó? Pídele el enlace de invitación y ábrelo en este celular.')));
   } else {
     const dueno = S.famRol === 'owner';
-    const t = tarjeta(h('b', {}, `✅ Conectado a «${FAMILIA}»`),
+    const t = tarjeta(h('b', {}, `✅ Conectado a «${nombreCal(infoCal(S.famId)) || FAMILIA}»`),
       h('small', { style: 'display:block' }, dueno ? 'Tú la administras.' : S.famRol === 'writer' ? 'Puedes ver y agregar eventos familiares.' : 'Solo puedes verla.'));
     if (dueno) {
       const inp = h('input', { type: 'email', placeholder: 'Gmail de tu pareja', autocomplete: 'email', inputmode: 'email' });
@@ -685,6 +733,35 @@ async function compartirEnlace(link) {
   const texto = `Te invité a nuestra agenda familiar 👨‍👩‍👧 Ábrela aquí y entra con tu cuenta de Google: ${link}`;
   if (navigator.share) { try { await navigator.share({ title: 'Agenda familiar', text: texto }); return; } catch (_) {} }
   try { await navigator.clipboard.writeText(texto); festejar('Enlace copiado 📋'); } catch (_) { prompt('Copia este enlace:', link); }
+}
+
+function tarjetaCalendarios() {
+  const todos = (S.calendarios || []).slice().sort((a, b) => (b.primary ? 1 : 0) - (a.primary ? 1 : 0) || nombreCal(a).localeCompare(nombreCal(b)));
+  const escribibles = todos.filter(c => ['owner', 'writer'].includes(c.accessRole));
+  const rolTxt = c => c.primary ? 'principal' : c.accessRole === 'owner' ? 'tuyo' : c.accessRole === 'writer' ? 'compartido contigo' : 'solo ver';
+  const cambiar = async () => { guardarCfg(); S.miembros = null; await cargarTodo(); };
+  const opciones = (lst, actual, extra) => (extra || []).concat(lst.map(c => h('option', Object.assign({ value: c.id }, c.id === actual ? { selected: '' } : {}), nombreCal(c))));
+  const t = h('div', { class: 'card' },
+    h('p', { class: 'nota', style: 'margin:0 0 4px' }, 'Lo tuyo se guarda en:'),
+    h('select', { onchange: e => { cfg.calId = e.target.value; cambiar(); } }, opciones(escribibles, S.calId)),
+    h('p', { class: 'nota', style: 'margin:0 0 4px' }, 'Calendario familiar (lo ven los dos):'),
+    h('select', { onchange: e => { cfg.famId = e.target.value; cambiar(); } },
+      opciones(escribibles.concat(todos.filter(c => c.id === S.famId && !escribibles.includes(c))), S.famId || 'ninguno',
+        [h('option', Object.assign({ value: 'ninguno' }, !S.famId ? { selected: '' } : {}), '— Ninguno —')])),
+    h('p', { class: 'nota', style: 'margin:4px 0 2px' }, 'Ver también en mi día:'));
+  for (const c of todos) {
+    const fijo = c.id === S.calId || c.id === S.famId;
+    const on = fijo || (cfg.verCals || []).includes(c.id);
+    t.append(h('label', { class: 'calrow' },
+      h('span', { class: 'dot', style: `background:${c.backgroundColor || '#999'}` }),
+      h('span', { class: 'nom' }, nombreCal(c), h('small', {}, fijo ? (c.id === S.calId ? 'aquí se guarda lo tuyo' : 'familiar') : c.primary ? c.id : rolTxt(c))),
+      h('input', Object.assign({ type: 'checkbox', onchange: e => {
+        cfg.verCals = (cfg.verCals || []).filter(id => id !== c.id).concat(e.target.checked ? [c.id] : []); cambiar();
+      } }, on ? { checked: '' } : {}, fijo ? { disabled: '' } : {}))));
+  }
+  if (!todos.length) t.append(h('p', { class: 'nota' }, S.cargando ? 'Cargando…' : 'Toca ↻ para cargar tus calendarios.'));
+  t.append(h('p', { class: 'nota', style: 'margin:10px 0 0' }, '¿Falta un calendario de otra cuenta (p. ej. supercarnes)? Compártelo con este correo desde calendar.google.com y aparecerá aquí.'));
+  return t;
 }
 
 /* ----- AGREGAR (hoja) ----- */
