@@ -140,6 +140,7 @@ nav.tabs .mas{flex:none;width:52px;height:52px;border-radius:50%;background:var(
 .famtoggle.on{border-color:#E67C73;background:rgba(230,124,115,.10)}
 .famtoggle.on span{background:#E67C73;border-color:#E67C73}
 .tl .ev.fam{background-image:repeating-linear-gradient(-45deg,transparent 0 9px,rgba(255,255,255,.5) 9px 13px)}
+.reconectar{display:block;width:calc(100% - 36px);margin:0 18px 12px;padding:12px 14px;border-radius:14px;background:#FFF4D6;color:#6B4F00;font-weight:800;font-size:14px;text-align:left}
 .aviso{margin:10px 18px;padding:10px 14px;border-radius:12px;background:#FFF4D6;color:#6B4F00;font-weight:700;font-size:13px}
 </style>
 </head>
@@ -263,8 +264,8 @@ const guardarCfg = () => localStorage.setItem('cfg', JSON.stringify(cfg));
 { const qp = new URLSearchParams(location.search);
   if (qp.get('familia')) { cfg.famPendiente = qp.get('familia'); guardarCfg(); history.replaceState(null, '', location.pathname); } }
 const S = {
-  token: sessionStorage.getItem('tok') || null,
-  vence: +sessionStorage.getItem('tokv') || 0,
+  token: localStorage.getItem('tok') || null,
+  vence: +localStorage.getItem('tokv') || 0,
   tab: 'hoy', dia: new Date(), eventos: [], tareas: [], rutinas: [],
   calId: null, listaId: null, famId: null, famRol: null, yo: '', calNombre: '', miembros: null, invitado: '',
   hechos: new Set(JSON.parse(localStorage.getItem('hechos') || '[]')),
@@ -282,20 +283,36 @@ function iniciarGIS() {
     callback: r => {
       if (r.error) { S.error = 'Google no dio acceso: ' + r.error; render(); return; }
       S.token = r.access_token; S.vence = Date.now() + (r.expires_in - 60) * 1000;
-      sessionStorage.setItem('tok', S.token); sessionStorage.setItem('tokv', S.vence);
+      localStorage.setItem('tok', S.token); localStorage.setItem('tokv', S.vence); localStorage.setItem('yaEntro', '1');
       S.error = null; cargarTodo();
     },
   });
   return true;
 }
-function login(silencioso = false) {
-  if (!tokenClient && !iniciarGIS()) { setTimeout(() => login(silencioso), 400); return; }
-  tokenClient.requestAccessToken({ prompt: silencioso ? '' : 'consent' });
+function login() {
+  if (!tokenClient && !iniciarGIS()) { setTimeout(login, 400); return; }
+  const perfil = leerPerfil();
+  // prompt '' = si ya dio permiso, Google solo confirma y cierra (sin volver a elegir cuenta).
+  tokenClient.requestAccessToken(Object.assign({ prompt: '' }, perfil.yo ? { login_hint: perfil.yo } : {}));
+}
+const tokenValido = () => !!S.token && Date.now() < S.vence;
+// Lo mínimo para mostrar la agenda aunque la sesión de Google se haya pausado.
+const leerPerfil = () => { try { return JSON.parse(localStorage.getItem('perfil') || '{}'); } catch (_) { return {}; } };
+function guardarPerfil() {
+  localStorage.setItem('perfil', JSON.stringify({ yo: S.yo, calId: S.calId, calNombre: S.calNombre, famId: S.famId, famRol: S.famRol, listaId: S.listaId }));
+}
+function cargarCache() {
+  Object.assign(S, leerPerfil());
+  try {
+    S.eventos = JSON.parse(localStorage.getItem('cache:' + fechaISO(S.dia)) || '[]');
+    S.tareas = JSON.parse(localStorage.getItem('cache:tareas') || '[]');
+    S.rutinas = JSON.parse(localStorage.getItem('cache:rutinas') || '[]');
+  } catch (_) {}
 }
 async function api(url, opc = {}) {
-  if (!S.token || Date.now() > S.vence) { login(true); throw new Error('sesión vencida, reintentando'); }
+  if (!tokenValido()) { S.token = null; render(); throw new Error('SIN_SESION'); }
   const r = await fetch(url, { ...opc, headers: { Authorization: 'Bearer ' + S.token, 'Content-Type': 'application/json', ...(opc.headers || {}) } });
-  if (r.status === 401) { S.token = null; sessionStorage.removeItem('tok'); login(true); throw new Error('sesión vencida'); }
+  if (r.status === 401) { S.token = null; localStorage.removeItem('tok'); render(); throw new Error('SIN_SESION'); }
   if (!r.ok) throw new Error((await r.text()).slice(0, 200));
   return r.status === 204 ? null : r.json();
 }
@@ -330,6 +347,7 @@ async function resolverIds() {
   let l = ls.find(x => (x.title || '').toLowerCase() === nomLista.toLowerCase());
   if (!l) l = await api(`${TSK}/users/@me/lists`, { method: 'POST', body: JSON.stringify({ title: nomLista }) });
   S.listaId = l.id;
+  guardarPerfil();
 }
 const cals = () => [{ id: S.calId, fam: false }].concat(S.famId ? [{ id: S.famId, fam: true }] : []);
 const puedeFamilia = () => !!S.famId && ['owner', 'writer'].includes(S.famRol);
@@ -356,6 +374,7 @@ async function cargarRutinas() {
   const desde = new Date(); desde.setDate(desde.getDate() - 120);
   const q = new URLSearchParams({ singleEvents: 'false', maxResults: '250', timeMin: desde.toISOString() });
   S.rutinas = (await eventosDe(q)).filter(e => e.recurrence);
+  localStorage.setItem('cache:rutinas', JSON.stringify(S.rutinas));
 }
 async function cargarTodo() {
   S.cargando = true; S.error = null; S.scroll = true; render();
@@ -409,9 +428,10 @@ const app = $('#app');
 function render() {
   app.replaceChildren();
   if (!cfg.clientId) return app.append(vistaConfig());
-  if (!S.token) return app.append(vistaPortada());
+  if (!tokenValido() && !localStorage.getItem('yaEntro')) return app.append(vistaPortada());
   app.append(cabecera());
-  if (S.error) app.append(h('div', { class: 'aviso' }, '⚠️ ' + S.error));
+  if (!tokenValido()) app.append(h('button', { class: 'reconectar', onclick: login }, '🔄 Tu sesión de Google se pausó. Toca aquí para reconectar.'));
+  else if (S.error && S.error !== 'SIN_SESION') app.append(h('div', { class: 'aviso' }, '⚠️ ' + S.error));
   if (S.tab === 'hoy') app.append(vistaHoy());
   else if (S.tab === 'pend') app.append(vistaPendientes());
   else if (S.tab === 'rut') app.append(vistaRutinas());
@@ -439,7 +459,7 @@ function vistaPortada() {
   return h('div', { class: 'portada' },
     h('div', { class: 'logo' }, '🗓'), h('h1', {}, 'Agenda'),
     h('p', {}, 'Tu día, visual y a la mano. Cada quien con su agenda, y la familiar para los dos.'),
-    h('button', { class: 'btn a', style: 'width:100%;padding:14px', onclick: () => login(false) }, 'Entrar con Google'),
+    h('button', { class: 'btn a', style: 'width:100%;padding:14px', onclick: login }, 'Entrar con Google'),
     cfg.famPendiente ? h('div', { class: 'aviso', style: 'margin:16px 0 0' }, '👨‍👩‍👧 Te invitaron a la agenda familiar. Entra con tu cuenta de Google para unirte.') : null,
     h('p', { style: 'margin-top:28px;font-size:13px' }, h('a', { href: 'privacidad.html', style: 'color:var(--ink-3)' }, 'Política de privacidad')));
 }
@@ -619,7 +639,7 @@ function vistaAjustes() {
   sec.append(h('h2', {}, '👤 Tu cuenta'), tarjeta(
     h('b', {}, S.yo || '—'),
     h('small', { style: 'display:block' }, `Tu agenda: ${S.calNombre || '—'} · Tus pendientes: ${cfg.lista || 'Pendientes'}`),
-    h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => { if (confirm('¿Cerrar sesión de Google en este celular?')) { S.token = null; sessionStorage.clear(); localStorage.removeItem('yaEntro'); render(); } } }, 'Cerrar sesión')));
+    h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => { if (confirm('¿Cerrar sesión de Google en este celular?')) { S.token = null; ['tok', 'tokv', 'yaEntro', 'perfil', 'cache:tareas', 'cache:rutinas'].forEach(k => localStorage.removeItem(k)); render(); } } }, 'Cerrar sesión')));
   sec.append(h('h2', {}, '👨‍👩‍👧 Familia'));
   if (!S.famId) {
     sec.append(tarjeta(
@@ -709,12 +729,15 @@ function tabs() {
 }
 
 /* ---------- arranque ---------- */
+if (localStorage.getItem('yaEntro')) cargarCache();
 render();
-if (cfg.clientId && S.token && Date.now() < S.vence) cargarTodo();
-else if (cfg.clientId && sessionStorage.getItem('tok') === null && localStorage.getItem('yaEntro')) setTimeout(() => login(true), 600);
-window.addEventListener('focus', () => { if (S.token) { recargarDia(); cargarTareas().then(render).catch(() => {}); } });
+if (tokenValido()) cargarTodo();
+// Al volver a la app: si la sesión sigue viva, refresca; si no, muestra el botón de reconectar.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (tokenValido()) { recargarDia(); cargarTareas().then(render).catch(() => {}); } else render();
+});
 setInterval(() => { if (S.tab === 'hoy' && !S.hoja && !S.foco) render(); }, 60000); // mueve la línea del "ahora"
-const _login = login; login = (s) => { localStorage.setItem('yaEntro', '1'); _login(s); };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
