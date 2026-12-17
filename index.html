@@ -79,6 +79,7 @@ header{position:sticky;top:0;z-index:5;background:linear-gradient(var(--bg) 85%,
 .item .cb{width:26px;height:26px;border-radius:50%;border:2.5px solid var(--ink-3);flex:none;display:grid;place-items:center;color:#fff;font-size:14px;font-weight:800;transition:.2s}
 .item.hecho .cb{background:var(--ok);border-color:var(--ok)}
 .item.hecho .t{text-decoration:line-through;color:var(--ink-3)}
+.item.hecho .t small{text-decoration:none}
 .item .t{flex:1;font-weight:700}
 .item .t small{display:block;font-size:12px;color:var(--ink-2);font-weight:700}
 .item .x{color:var(--ink-3);font-size:18px;padding:4px 6px}
@@ -290,14 +291,15 @@ const alfa = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${
 const CLIENT_ID = '12814834072-j5i7vo10vpnvcjq27o3hbed36ppj6vb4.apps.googleusercontent.com';
 const FAMILIA = 'Familia Villalobos';
 const cfg = Object.assign({ clientId: CLIENT_ID }, JSON.parse(localStorage.getItem('cfg') || '{}'));
-const guardarCfg = () => localStorage.setItem('cfg', JSON.stringify(cfg));
+const guardarCfg = () => { const c = Object.assign({}, cfg); delete c.tabInicial; localStorage.setItem('cfg', JSON.stringify(c)); };
 // ¿Abrió un enlace de invitación familiar? (…/agenda/?familia=ID)
 { const qp = new URLSearchParams(location.search);
-  if (qp.get('familia')) { cfg.famPendiente = qp.get('familia'); guardarCfg(); history.replaceState(null, '', location.pathname); } }
+  if (qp.get('familia')) { cfg.famPendiente = qp.get('familia'); guardarCfg(); history.replaceState(null, '', location.pathname); }
+  if (qp.get('casa')) { cfg.casaId = qp.get('casa'); cfg.subPend = 'casa'; cfg.tabInicial = 'pend'; guardarCfg(); history.replaceState(null, '', location.pathname); } }
 const S = {
   token: localStorage.getItem('tok') || null,
   vence: +localStorage.getItem('tokv') || 0,
-  tab: 'hoy', vista: localStorage.getItem('vista') || 'dia', rango: [], dia: new Date(), eventos: [], tareas: [], rutinas: [],
+  tab: cfg.tabInicial || 'hoy', casa: JSON.parse(localStorage.getItem('casa:cache') || '[]'), casaNombre: '', vista: localStorage.getItem('vista') || 'dia', rango: [], dia: new Date(), eventos: [], tareas: [], rutinas: [],
   calId: null, listaId: null, famId: null, famRol: null, yo: '', calNombre: '', miembros: null, invitado: '',
   hechos: new Set(JSON.parse(localStorage.getItem('hechos') || '[]')),
   cargando: false, error: null, hoja: null, foco: null,
@@ -305,16 +307,18 @@ const S = {
 const guardarHechos = () => localStorage.setItem('hechos', JSON.stringify([...S.hechos].slice(-400)));
 
 /* ---------- Google: login y REST ---------- */
-const SCOPES = 'https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/tasks';
+const SCOPES = 'https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/tasks https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.file';
+const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets', DRIVE = 'https://www.googleapis.com/drive/v3';
+const tieneHojas = () => { const x = localStorage.getItem('tokScopes') || ''; return x.includes('spreadsheets') && x.includes('drive.file'); };
 let tokenClient = null;
 function iniciarGIS() {
   if (!window.google || !cfg.clientId) return false;
   tokenClient = google.accounts.oauth2.initTokenClient({
-    client_id: cfg.clientId, scope: SCOPES,
+    client_id: cfg.clientId, scope: SCOPES, include_granted_scopes: true,
     callback: r => {
       if (r.error) { S.error = 'Google no dio acceso: ' + r.error; render(); return; }
       S.token = r.access_token; S.vence = Date.now() + (r.expires_in - 60) * 1000;
-      localStorage.setItem('tok', S.token); localStorage.setItem('tokv', S.vence); localStorage.setItem('yaEntro', '1');
+      localStorage.setItem('tok', S.token); localStorage.setItem('tokv', S.vence); localStorage.setItem('yaEntro', '1'); localStorage.setItem('tokScopes', r.scope || '');
       S.error = null; cargarTodo();
     },
   });
@@ -467,7 +471,7 @@ async function cargarRutinas() {
 }
 async function cargarTodo() {
   S.cargando = true; S.error = null; S.scroll = true; render();
-  try { await resolverIds(); await cargarDia(); await Promise.all([cargarTareas(), cargarRutinas()]); }
+  try { await resolverIds(); await cargarDia(); await Promise.all([cargarTareas(), cargarRutinas(), cargarCasa().catch(e => { S.casaError = 'Casa: ' + e.message; })]); }
   catch (e) { S.error = String(e.message || e); }
   S.cargando = false; render();
   if (S.bienvenidaFam) { S.bienvenidaFam = false; festejar('¡Ya estás en la agenda familiar! 👨‍👩‍👧', true); }
@@ -755,11 +759,15 @@ function vistaFoco() {
 
 /* ----- PENDIENTES ----- */
 function vistaPendientes() {
-  const sec = h('div', { class: 'sec' });
+  const sub = cfg.subPend || 'mios';
+  const selector = h('div', { class: 'segm', style: 'margin:0 18px 12px' }, [['mios', '☑️ Míos'], ['casa', '🏠 Casa']].map(([k, n]) =>
+    h('button', { class: sub === k ? 'on' : '', onclick: () => { cfg.subPend = k; guardarCfg(); render(); if (k === 'casa') cargarCasa().then(render).catch(() => {}); } }, n)));
+  if (sub === 'casa') { const f = document.createDocumentFragment(); f.append(selector, vistaCasa()); return f; }
+  const sec = h('div', { class: 'sec' }); sec.append(selector); sec.style.padding = '0'; const dentro = h('div', { class: 'sec' }); sec.append(dentro);
   const inp = h('input', { placeholder: 'Nuevo pendiente…', enterkeyhint: 'done', onkeydown: async ev => { if (ev.key === 'Enter') await agregar(); } });
   const agregar = async () => { const t = inp.value.trim(); if (!t) return; inp.value = ''; try { await crearTarea(t); await cargarTareas(); } catch (e) { S.error = e.message; } render(); };
-  sec.append(h('div', { class: 'agregar' }, inp, h('button', { class: 'btn a', onclick: agregar }, '+')));
-  if (!S.tareas.length) sec.append(h('div', { class: 'vacio' }, S.cargando ? 'Cargando…' : 'Sin pendientes. 🎉'));
+  dentro.append(h('div', { class: 'agregar' }, inp, h('button', { class: 'btn a', onclick: agregar }, '+')));
+  if (!S.tareas.length) dentro.append(h('div', { class: 'vacio' }, S.cargando ? 'Cargando…' : 'Sin pendientes. 🎉'));
   const hoy = fechaISO(new Date());
   for (const t of S.tareas) {
     const venc = t.due ? t.due.slice(0, 10) : null;
@@ -769,7 +777,7 @@ function vistaPendientes() {
       h('button', { class: 'cb', onclick: async () => { it.classList.add('hecho'); festejar(S.tareas.length === 1 ? '¡Cero pendientes! 🏆' : null, S.tareas.length === 1); try { await completarTarea(t.id); setTimeout(async () => { await cargarTareas(); render(); }, 450); } catch (e) { S.error = e.message; render(); } } }, '✓'),
       h('div', { class: 't' }, conEmoji(t.title), venc ? h('small', { style: tarde ? 'color:var(--accent)' : '' }, (tarde ? 'Se pasó · ' : 'Para ') + `${DIAS[d.getDay()]} ${d.getDate()} ${MESES[d.getMonth()]}`) : null),
       h('button', { class: 'x', onclick: async () => { if (!confirm('¿Borrar pendiente?')) return; try { await borrarTarea(t.id); await cargarTareas(); } catch (e) { S.error = e.message; } render(); } }, '×'));
-    sec.append(it);
+    dentro.append(it);
   }
   return sec;
 }
@@ -789,6 +797,147 @@ function vistaRutinas() {
   return sec;
 }
 
+/* ----- CASA: lista compartida de la casa (hoja de Google de los dos) ----- */
+const CASA_COLS = ['id', 'tarea', 'cat', 'por', 'cuando', 'estado', 'hechoPor', 'hechoCuando', 'nota'];
+const CATS_CASA = [['super', '🛒', 'Súper'], ['casa', '🏠', 'Casa'], ['arreglos', '🔧', 'Arreglos'], ['pagos', '💸', 'Pagos'], ['bendis', '🐶', 'Bendis'], ['otro', '📌', 'Otro']];
+const catCasa = k => CATS_CASA.find(c => c[0] === k) || CATS_CASA[CATS_CASA.length - 1];
+async function miNombre() {
+  if (cfg.nombre) return cfg.nombre;
+  const r = await api(`${DRIVE}/about?fields=user(displayName,emailAddress)`);
+  cfg.nombre = (r.user.displayName || '').split(' ')[0] || r.user.emailAddress.split('@')[0]; guardarCfg(); return cfg.nombre;
+}
+async function buscarCasa() {
+  if (cfg.casaId) return cfg.casaId;
+  const q = encodeURIComponent("appProperties has { key='agendaVillalobos' and value='casa' } and 'me' in owners and trashed=false");
+  const r = await api(`${DRIVE}/files?q=${q}&fields=files(id)&spaces=drive`);
+  if (r.files && r.files.length) { cfg.casaId = r.files[0].id; guardarCfg(); }
+  return cfg.casaId || null;
+}
+async function crearCasa() {
+  await miNombre();
+  const cab = { values: CASA_COLS.map(v => ({ userEnteredValue: { stringValue: v }, userEnteredFormat: { textFormat: { bold: true } } })) };
+  const r = await api(SHEETS, { method: 'POST', body: JSON.stringify({
+    properties: { title: 'Casa · Agenda Villalobos', locale: 'es_MX', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+    sheets: [{ properties: { title: 'Casa', gridProperties: { frozenRowCount: 1 } }, data: [{ startRow: 0, startColumn: 0, rowData: [cab] }] }] }) });
+  await api(`${DRIVE}/files/${r.spreadsheetId}`, { method: 'PATCH', body: JSON.stringify({ appProperties: { agendaVillalobos: 'casa' } }) });
+  cfg.casaId = r.spreadsheetId; guardarCfg(); S.casa = []; festejar('¡Lista de la casa creada! 🏠');
+}
+async function cargarCasa() {
+  if (!tieneHojas() || !tokenValido()) return;
+  await miNombre();
+  const id = await buscarCasa(); if (!id) return;
+  try {
+    const r = await api(`${SHEETS}/${id}/values/Casa!A2:I?valueRenderOption=UNFORMATTED_VALUE`);
+    S.casa = (r.values || []).map((f, i) => { const o = { _row: i + 2 }; CASA_COLS.forEach((c, k) => o[c] = f[k] ?? ''); return o; }).filter(o => o.id);
+    S.casaError = null; localStorage.setItem('casa:cache', JSON.stringify(S.casa.slice(-400)));
+  } catch (e) {
+    if (e.code === 404 || e.code === 403) { S.casaError = 'No tengo acceso a la lista de la casa. Pide que te inviten otra vez (Ajustes → Casa).'; if (e.code === 404) { delete cfg.casaId; guardarCfg(); } }
+    else throw e;
+  }
+}
+const filaCasa = o => CASA_COLS.map(c => o[c] ?? '');
+async function agregarCasa(tarea, cat, yaHecho) {
+  const ahora = new Date().toISOString();
+  const o = { id: 'C' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), tarea, cat, por: cfg.nombre, cuando: ahora,
+    estado: yaHecho ? 'hecho' : 'pendiente', hechoPor: yaHecho ? cfg.nombre : '', hechoCuando: yaHecho ? ahora : '', nota: '' };
+  const r = await api(`${SHEETS}/${cfg.casaId}/values/Casa!A:I:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, { method: 'POST', body: JSON.stringify({ values: [filaCasa(o)] }) });
+  const m = /!A(\d+)/.exec(r.updates.updatedRange); o._row = m ? +m[1] : null; S.casa.push(o);
+}
+async function cambiarCasa(o, cambios) {
+  Object.assign(o, cambios);
+  await api(`${SHEETS}/${cfg.casaId}/values/${encodeURIComponent(`Casa!A${o._row}:I${o._row}`)}?valueInputOption=RAW`, { method: 'PUT', body: JSON.stringify({ values: [filaCasa(o)] }) });
+}
+const haceCuanto = iso => {
+  const d = new Date(iso); if (isNaN(d)) return '';
+  const min = Math.round((Date.now() - d) / 60000);
+  if (min < 1) return 'ahora'; if (min < 60) return `hace ${min} min`;
+  const hoy = new Date(); hoy.setHours(0, 0, 0, 0); const ayer = new Date(hoy); ayer.setDate(ayer.getDate() - 1);
+  if (d >= hoy) return 'hoy ' + horaTxt(d); if (d >= ayer) return 'ayer ' + horaTxt(d);
+  return `${DIAS[d.getDay()]} ${d.getDate()} ${MESES[d.getMonth()]}`;
+};
+function vistaCasa() {
+  const sec = h('div', { class: 'sec' });
+  if (!tieneHojas()) return sec.append(h('div', { class: 'card' }, h('p', {}, 'Para la lista de la casa, Google tiene que darle permiso a la app de guardar en una hoja de cálculo tuya.'),
+    h('button', { class: 'btn a', onclick: login }, 'Dar permiso')), h('div', { class: 'vacio' }, '')), sec;
+  if (!cfg.casaId) return sec.append(tarjetaCasa()), sec;
+  if (S.casaError) sec.append(h('div', { class: 'aviso', style: 'margin:0 0 10px' }, S.casaError));
+  // agregar
+  let cat = S.casaCat || 'super';
+  const inp = h('input', { placeholder: '¿Qué falta o qué hiciste?', enterkeyhint: 'done', maxlength: 120, value: S.casaBorrador || '',
+    oninput: e => { S.casaBorrador = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') enviar(false); } });
+  const enviar = async yaHecho => {
+    const t = inp.value.trim(); if (!t) { inp.focus(); return; }
+    S.casaBorrador = ''; inp.value = '';
+    try { await agregarCasa(t, cat, yaHecho); if (yaHecho) festejar(); } catch (e) { S.error = 'No se guardó: ' + e.message; S.casaBorrador = t; }
+    render();
+  };
+  sec.append(h('div', { class: 'card' },
+    h('div', { class: 'agregar', style: 'margin:0 0 10px' }, inp),
+    h('div', { class: 'chips', style: 'margin-bottom:12px' }, CATS_CASA.map(([k, ic, n]) => h('button', { class: k === cat ? 'on' : '', style: '--c:#C00923;--c-bg:#FBE3E6',
+      onclick: () => { S.casaCat = k; cat = k; S.mantener = true; render(); } }, `${ic} ${n}`))),
+    h('div', { class: 'fila', style: 'display:flex;gap:8px' }, h('button', { class: 'btn a', style: 'flex:1', onclick: () => enviar(false) }, '+ Falta'), h('button', { class: 'btn', style: 'flex:1', onclick: () => enviar(true) }, '✓ Ya lo hice'))));
+  // pendientes por categoría
+  const pend = S.casa.filter(o => o.estado === 'pendiente');
+  sec.append(h('h2', {}, `Falta ${pend.length ? '· ' + pend.length : ''}`));
+  if (!pend.length) sec.append(h('div', { class: 'vacio', style: 'margin:10px 0' }, 'Todo al día en la casa 🎉'));
+  for (const [k, ic, n] of CATS_CASA) {
+    const de = pend.filter(o => (catCasa(o.cat)[0]) === k); if (!de.length) continue;
+    sec.append(h('div', { class: 'nota', style: 'margin:12px 0 6px' }, `${ic} ${n}`));
+    for (const o of de) {
+      const it = h('div', { class: 'item' },
+        h('button', { class: 'cb', 'aria-label': 'Hecho: ' + o.tarea, onclick: async () => {
+          it.classList.add('hecho'); festejar();
+          try { await cambiarCasa(o, { estado: 'hecho', hechoPor: cfg.nombre, hechoCuando: new Date().toISOString() }); } catch (e) { S.error = 'No se guardó: ' + e.message; o.estado = 'pendiente'; }
+          setTimeout(render, 450);
+        } }, '✓'),
+        h('div', { class: 't' }, o.tarea, h('small', {}, `${o.por || '—'} · ${haceCuanto(o.cuando)}`)),
+        h('button', { class: 'x', 'aria-label': 'Quitar ' + o.tarea, onclick: async () => { if (!confirm(`¿Quitar «${o.tarea}» de la lista?`)) return; try { await cambiarCasa(o, { estado: 'borrado', hechoPor: cfg.nombre, hechoCuando: new Date().toISOString() }); } catch (e) { S.error = e.message; } render(); } }, '×'));
+      sec.append(it);
+    }
+  }
+  // quién hizo qué
+  const hechos = S.casa.filter(o => o.estado === 'hecho').sort((a, b) => String(b.hechoCuando).localeCompare(String(a.hechoCuando)));
+  if (hechos.length) {
+    const semana = new Date(); semana.setDate(semana.getDate() - 7);
+    const cuenta = {}; hechos.filter(o => new Date(o.hechoCuando) >= semana).forEach(o => { cuenta[o.hechoPor] = (cuenta[o.hechoPor] || 0) + 1; });
+    sec.append(h('h2', {}, 'Ya quedó'), Object.keys(cuenta).length ? h('div', { class: 'nota', style: 'margin:-4px 0 8px' }, 'Esta semana: ' + Object.entries(cuenta).map(([q, n]) => `${q} ${n}`).join(' · ')) : null);
+    for (const o of hechos.slice(0, 15)) {
+      const mio = o.hechoPor === cfg.nombre && Date.now() - new Date(o.hechoCuando) < 36e5 * 12;
+      sec.append(h('div', { class: 'item hecho' }, h('span', { class: 'cb' }, '✓'),
+        h('div', { class: 't' }, `${catCasa(o.cat)[1]} ${o.tarea}`, h('small', {}, `${o.hechoPor} · ${haceCuanto(o.hechoCuando)}`)),
+        mio ? h('button', { class: 'x', title: 'Deshacer', 'aria-label': 'Deshacer ' + o.tarea, onclick: async () => { try { await cambiarCasa(o, { estado: 'pendiente', hechoPor: '', hechoCuando: '' }); } catch (e) { S.error = e.message; } render(); } }, '↺') : null));
+    }
+  }
+  sec.append(h('div', { style: 'height:20px' }));
+  return sec;
+}
+function tarjetaCasa() {
+  const t = h('div', { class: 'card' });
+  if (!tieneHojas()) return t.append(h('p', {}, 'Falta darle permiso a la app de usar hojas de Google.'), h('button', { class: 'btn a', onclick: login }, 'Dar permiso')), t;
+  if (!cfg.casaId) {
+    t.append(h('p', {}, 'Una lista que comparten los dos: lo que falta en la casa, quién lo hizo y cuándo.'),
+      h('button', { class: 'btn a', onclick: async () => { try { await crearCasa(); } catch (e) { S.error = e.message; } render(); } }, 'Crear lista de la casa'),
+      h('p', { class: 'nota', style: 'margin-top:12px' }, '¿Tu pareja ya la creó? Abre en este celular el enlace que te mande.'));
+    return t;
+  }
+  const inp = h('input', { type: 'email', placeholder: 'Gmail de tu pareja', autocomplete: 'email', inputmode: 'email' });
+  const link = `${location.origin}${location.pathname}?casa=${encodeURIComponent(cfg.casaId)}`;
+  t.append(h('b', {}, `✅ Lista de la casa lista · eres ${cfg.nombre || '…'}`),
+    h('p', { class: 'nota', style: 'margin:12px 0 6px' }, '1. Compártela con tu pareja:'),
+    h('div', { class: 'agregar', style: 'margin:0 0 8px' }, inp, h('button', { class: 'btn a', onclick: async () => {
+      const c = inp.value.trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c)) { inp.focus(); return; }
+      try { await api(`${DRIVE}/files/${cfg.casaId}/permissions?sendNotificationEmail=true&emailMessage=${encodeURIComponent('Te compartí la lista de la casa de la Agenda 🏠')}`,
+        { method: 'POST', body: JSON.stringify({ role: 'writer', type: 'user', emailAddress: c }) }); S.casaInvitado = c; festejar('¡Invitación enviada! 💌'); }
+      catch (e) { S.error = e.code === 403 ? 'Solo quien creó la lista puede invitar.' : 'No pude compartir: ' + e.message; }
+      render();
+    } }, 'Invitar')),
+    S.casaInvitado ? h('p', { class: 'nota' }, `Listo, ${S.casaInvitado} ya tiene acceso.`) : null,
+    h('p', { class: 'nota', style: 'margin:10px 0 4px' }, '2. Mándale este enlace para que le aparezca en su app:'),
+    h('div', { class: 'enlace' }, link), h('button', { class: 'btn p', onclick: () => compartirEnlace(link).catch(() => {}) }, '📤 Mandar enlace'),
+    h('div', { style: 'margin-top:12px' }, h('a', { class: 'btn', href: `https://docs.google.com/spreadsheets/d/${cfg.casaId}`, target: '_blank', rel: 'noopener', style: 'display:inline-block;text-decoration:none' }, 'Abrir la hoja ↗')));
+  return t;
+}
+
 /* ----- AJUSTES: cuenta y familia ----- */
 function vistaAjustes() {
   const sec = h('div', { class: 'sec' });
@@ -803,6 +952,7 @@ function vistaAjustes() {
         onchange: e => { const v = e.target.value.trim(); if (v) cfg.titulo = v; else delete cfg.titulo; guardarCfg(); festejar('Nombre guardado ✏️'); render(); } })),
     h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => { if (confirm('¿Cerrar sesión de Google en este celular?')) { S.token = null; ['tok', 'tokv', 'yaEntro', 'perfil', 'cache:tareas', 'cache:rutinas'].forEach(k => localStorage.removeItem(k)); render(); } } }, 'Cerrar sesión')));
   sec.append(h('h2', {}, '📅 Calendarios'), tarjetaCalendarios());
+  sec.append(h('h2', {}, '🏠 Casa'), tarjetaCasa());
   sec.append(h('h2', {}, '👨‍👩‍👧 Familia'));
   if (!S.famId) {
     sec.append(tarjeta(
@@ -845,7 +995,7 @@ async function cargarMiembros() {
 }
 const enlaceFamilia = () => `${location.origin}${location.pathname}?familia=${encodeURIComponent(S.famId)}`;
 async function compartirEnlace(link) {
-  const texto = `Te invité a nuestra agenda familiar 👨‍👩‍👧 Ábrela aquí y entra con tu cuenta de Google: ${link}`;
+  const texto = link.includes('?casa=') ? `Te compartí la lista de la casa 🏠 Ábrela aquí y entra con tu cuenta de Google: ${link}` : `Te invité a nuestra agenda familiar 👨‍👩‍👧 Ábrela aquí y entra con tu cuenta de Google: ${link}`;
   if (navigator.share) { try { await navigator.share({ title: 'Agenda familiar', text: texto }); return; } catch (_) {} }
   try { await navigator.clipboard.writeText(texto); festejar('Enlace copiado 📋'); } catch (_) { prompt('Copia este enlace:', link); }
 }
@@ -937,9 +1087,15 @@ if (tokenValido()) cargarTodo();
 // Al volver a la app: si la sesión sigue viva, refresca; si no, muestra el botón de reconectar.
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
-  if (tokenValido()) { recargarDia(); cargarTareas().then(render).catch(() => {}); } else render();
+  if (tokenValido()) { recargarDia(); cargarTareas().then(render).catch(() => {}); cargarCasa().then(render).catch(() => {}); } else render();
 });
 setInterval(() => { if (S.tab === 'hoy' && !S.hoja && !S.foco) render(); }, 60000); // mueve la línea del "ahora"
+// La lista de la casa la mueven dos personas: si está abierta, se refresca sola cada 30 s (sin interrumpir si estás escribiendo).
+setInterval(async () => {
+  if (document.visibilityState !== 'visible' || S.tab !== 'pend' || cfg.subPend !== 'casa' || !tokenValido() || S.hoja) return;
+  const antes = JSON.stringify(S.casa); try { await cargarCasa(); } catch (_) { return; }
+  if (JSON.stringify(S.casa) !== antes && !(document.activeElement && document.activeElement.tagName === 'INPUT')) render();
+}, 30000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
