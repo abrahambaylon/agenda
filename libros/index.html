@@ -493,7 +493,7 @@ function vistaPortada() {
 /* ----- INICIO ----- */
 function vistaInicio() {
   const anio = new Date().getFullYear(), meta = Number(S.ajustes['meta_' + anio]) || 0, este = leidosEn(S.libros, anio);
-  const sec = h('div', {}, cabecera(S.yo.nombre ? `Hola, ${S.yo.nombre}` : 'Librero', S.cargando ? 'actualizando…' : `${S.libros.length} libros en tu librero`,
+  const sec = h('div', {}, cabecera(S.yo.nombre ? `Hola, ${S.yo.nombre}` : 'Librero', S.cargando ? 'actualizando…' : `${S.libros.length} ${S.libros.length === 1 ? 'libro' : 'libros'} en tu librero`,
     h('button', { class: 'icono', onclick: () => { S.tab = 'buscar'; render(); setTimeout(() => $('#q')?.focus(), 50); }, 'aria-label': 'Buscar libro' }, '🔎')));
   const s = h('div', { class: 'sec' }); sec.append(s);
   const leyendo = del('leyendo');
@@ -514,7 +514,7 @@ function vistaInicio() {
   s.append(h('div', { class: 'card' },
     meta ? h('div', { class: 'reto' },
       h('div', { class: 'anillo', style: `--p:${Math.min(100, este.length / meta * 100)}%` }, h('div', {}, h('div', {}, h('b', {}, String(este.length)), h('br'), h('small', {}, 'de ' + meta)))),
-      h('div', {}, h('b', { class: 'serif', style: 'font-size:18px' }, este.length >= meta ? '¡Reto cumplido! 🏆' : `${meta - este.length} libros para tu meta`),
+      h('div', {}, h('b', { class: 'serif', style: 'font-size:18px' }, este.length >= meta ? '¡Reto cumplido! 🏆' : `${meta - este.length} ${meta - este.length === 1 ? 'libro' : 'libros'} para tu meta`),
         h('div', { class: 'nota', style: 'margin-top:4px' }, este.length >= meta ? `Llevas ${este.length} este año` : ritmo(meta, este.length))))
       : h('div', { class: 'fila', style: 'justify-content:space-between' }, h('div', {}, h('b', { class: 'serif', style: 'font-size:18px' }, `${este.length} leídos en ${anio}`), h('div', { class: 'nota' }, '¿Cuántos quieres leer este año?')),
         h('button', { class: 'btn p chico', onclick: () => abrirMeta() }, 'Poner meta')),
