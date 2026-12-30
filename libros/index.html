@@ -479,7 +479,12 @@ async function cargarCasa() {
       auto = marcados.length > 0 && marcados.filter(b => otros.has(norm(b.titulo))).length >= marcados.length * .6;
     }
     const cat = Object.fromEntries(Object.entries(S.cat).filter(([, v]) => !v._row)); // lo encontrado que aún no se guarda en la hoja
-    if (hayPort) vr[aparte ? 2 : 1].slice(1).forEach((f, i) => { if (!f[0]) return; const o = { _row: i + 2 }; P_COLS.forEach((c, k) => o[c] = f[k] ?? ''); cat[o.clave] = o; });
+    if (hayPort) vr[aparte ? 2 : 1].slice(1).forEach((f, i) => {
+      if (!f[0]) return; const o = { _row: i + 2 }; P_COLS.forEach((c, k) => o[c] = f[k] ?? '');
+      if (/^\d+$/.test(String(o.portada))) o.portada = `https://covers.openlibrary.org/b/id/${o.portada}-M.jpg`; // forma corta: solo el número de portada
+      if (!o.estado) o.estado = o.portada ? 'ok' : 'sin-portada';
+      cat[o.clave] = o;
+    });
     S.cat = cat;
     S.casa = { libros: p.libros, nombre: String(meta.properties.title || '').trim(), auto, hayMarcas: p.libros.some(b => b.marca), hayPort, soloLocal: S.casa.soloLocal, error: null };
   } catch (e) {
