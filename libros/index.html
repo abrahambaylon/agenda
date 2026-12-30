@@ -605,11 +605,12 @@ async function buscarPortadas(reintentar) {
   const faltan = [], vistos = new Set();
   for (const b of S.casa.libros) { const k = claveDe(b); if (vistos.has(k)) continue; vistos.add(k); const c = S.cat[k]; if (!c || (reintentar && c.estado === 'nada')) faltan.push(b); }
   const p = S.port = { activa: true, hechas: 0, total: faltan.length, aviso: null };
-  let lote = Object.values(S.cat).filter(e => !e._row && !S.casa.soloLocal);
+  let lote = Object.values(S.cat).filter(e => !e._row && !S.casa.soloLocal), despierto = null;
   try {
     if (lote.length) { await guardarPortadas(lote.slice(0, 500)); lote = []; }
     if (!faltan.length) { p.activa = false; return; }
     pintarProgreso();
+    try { despierto = await navigator.wakeLock.request('screen'); } catch (_) {} // que el celular no se duerma a media búsqueda
     for (const b of faltan) {
       if (p.cancelar) { p.aviso = `Pausado: ${p.total - p.hechas} portadas por buscar`; break; }
       const k = claveDe(b), ent = await resolverPortada(b);
@@ -622,6 +623,7 @@ async function buscarPortadas(reintentar) {
     if (lote.length) await guardarPortadas(lote);
   } catch (e) { guardarCasaCache(); p.aviso = e.message === 'SIN_SESION' ? 'Reconecta para seguir con las portadas' : 'Open Library no contestó. Faltan ' + (p.total - p.hechas); }
   p.activa = false; pintarProgreso();
+  try { if (despierto) await despierto.release(); } catch (_) {}
   completarMios().catch(() => {});
 }
 // A mis libros que vinieron de la biblioteca sin portada, se la pongo cuando ya se encontró.
