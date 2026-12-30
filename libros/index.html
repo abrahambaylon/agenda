@@ -530,16 +530,16 @@ function parecido(a, b, suelto) {
 function mismoAutor(a, b) {
   const pa = norm(a).split(' ').filter(x => x.length >= 3 && x !== 'and'), pb = norm(b).split(' ').filter(x => x.length >= 3);
   if (!pa.length) return true; if (!pb.length) return false;
-  return pa.some(x => pb.some(y => distancia(x, y) <= (Math.min(x.length, y.length) >= 6 ? 2 : Math.min(x.length, y.length) >= 4 ? 1 : 0)));
+  return pa.some(x => pb.some(y => { const n = Math.min(x.length, y.length); return (n >= 4 && (x.startsWith(y) || y.startsWith(x))) || distancia(x, y) <= (n >= 6 ? 2 : n >= 4 ? 1 : 0); }));
 }
 const idiomaDe = t => (/[ñáéíóú¿¡]/i.test(t) ? 'es' : /\b(the|of|and|to|you|with|for|is|my|we|it|in|from|me|not|your|our|us)\b/i.test(t) ? 'en'
   : /\b(el|la|los|las|del|un|una|que|con|para|por|mi|tu|su|lo|al|es|y|de|en|se|no)\b/i.test(t) ? 'es' : '');
 const variantes = t => { const base = t.replace(/\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim(), partes = base.split(/\s*[:;]\s+|\s+[-–—]\s+/).filter(x => norm(x).length >= 3);
   return partes.length > 1 ? [base, partes[partes.length - 1], partes[0]] : [base]; };
-const OL_PORT = 'key,title,author_name,cover_i,number_of_pages_median,first_publish_year,editions,editions.title,editions.cover_i,editions.isbn,editions.language';
+const OL_PORT = 'key,title,author_name,cover_i,readinglog_count,number_of_pages_median,first_publish_year,editions,editions.title,editions.cover_i,editions.isbn,editions.language';
 let olPausa = 0;
 async function olBuscar(params) {
-  const espera = olPausa + 450 - Date.now(); if (espera > 0) await new Promise(r => setTimeout(r, espera));
+  const espera = olPausa + 300 - Date.now(); if (espera > 0) await new Promise(r => setTimeout(r, espera));
   for (let intento = 0; ; intento++) {
     const r = await fetch(`https://openlibrary.org/search.json?${params}&fields=${OL_PORT}`); olPausa = Date.now();
     if (r.ok) return (await r.json()).docs || [];
@@ -550,6 +550,7 @@ async function olBuscar(params) {
 // De una lista de resultados, el que mejor coincide (o null). `min` es el parecido mínimo.
 function mejorDoc(docs, b, vars, min, lang) {
   let mejor = null;
+  if (!b.autor && vars.every(v => !norm(v).replace(/^(the|el|la|los|las) /, '').includes(' '))) min = .999; // una sola palabra y sin autor: solo si es idéntico
   docs.forEach((d, orden) => {
     const autores = (d.author_name || []).slice(0, 3).join(', ');
     if (b.autor && !mismoAutor(b.autor, autores)) return;
@@ -560,25 +561,30 @@ function mejorDoc(docs, b, vars, min, lang) {
     const edVale = pe >= po - .001 && (!lang || !(ed.language || []).length || (ed.language || []).includes(lang === 'es' ? 'spa' : 'eng'));
     const cover = (edVale && ed.cover_i) || d.cover_i || ed.cover_i || '';
     const isbn = ((edVale ? ed.isbn : null) || []).find(x => x.length === 13) || ((edVale ? ed.isbn : null) || [])[0] || '';
-    const valor = punt * 100 + (cover ? 5 : 0) - orden * .5;
-    if (!mejor || valor > mejor.valor) mejor = { valor, titulo: String((pe >= po ? ed.title : d.title) || '').trim(), autor: autores, isbn,
+    const valor = punt * 100 + (cover ? 5 : 0) + Math.min(6, Math.log10(1 + (d.readinglog_count || 0)) * 2) - orden * .3; // parecido, luego portada y qué tan leído es
+    if (!mejor || valor > mejor.valor) mejor = { valor, cover: !!cover, titulo: String((pe >= po ? ed.title : d.title) || '').replace(/\s+/g, ' ').trim().slice(0, 160), autor: autores, isbn,
       portada: cover ? `https://covers.openlibrary.org/b/id/${cover}-M.jpg` : portadaPorIsbn(isbn), paginas: d.number_of_pages_median || '', anio: d.first_publish_year || '', ol: d.key || '' };
   });
   return mejor;
 }
 async function resolverPortada(b) {
   const e = encodeURIComponent, vars = variantes(b.titulo), lang = idiomaDe(b.titulo), otro = lang === 'es' ? 'en' : 'es', L = l => (l ? '&lang=' + l : '');
-  const autor = String(b.autor || '').split(/,| y | and |&/)[0].trim();
+  const autor = String(b.autor || '').split(/,| y | and |&/)[0].trim(), apellido = norm(autor).split(' ').filter(x => x.length >= 4).pop() || '', conApellido = apellido && norm(autor) !== apellido;
+  const sinRelleno = norm(vars[0]).split(' ').filter(x => !/^(the|a|an|of|and|to|in|el|la|los|las|de|del|y|un|una|en|al|para|por|con)$/.test(x)).join(' ');
   let m = null;
-  const intenta = async (params, min) => { if (!m) m = mejorDoc(await olBuscar(params), b, vars, min, lang); };
+  // Me quedo con el primero que coincide; si no trae portada, sigo un poco más por si otra edición sí.
+  const intenta = async (params, min) => { if (m && m.cover) return; const n = mejorDoc(await olBuscar(params), b, vars, min, lang); if (n && (!m || (n.cover && !m.cover))) m = n; };
   if (autor) await intenta(`title=${e(vars[0])}&author=${e(autor)}&limit=6${L(lang)}`, .8);
+  if (conApellido) await intenta(`title=${e(vars[0])}&author=${e(apellido)}&limit=6${L(lang)}`, .8);          // autor con errata: pruebo solo el apellido
   await intenta(`title=${e(vars[0])}&limit=12${L(lang)}`, .8);
-  for (const v of vars.slice(1)) await intenta(`title=${e(v)}&limit=12${L(lang)}`, .8);
-  if (autor) await intenta(`author=${e(autor)}&limit=60${L(lang)}`, .78);   // título con errata: lo busco entre los libros del autor
-  if (!m && lang !== 'en') await intenta(`title=${e(vars[0])}&limit=12${L(otro || 'en')}`, .8);
+  for (const v of vars.slice(1)) if (!m) await intenta(`title=${e(v)}&limit=12${L(lang)}`, .8);
+  if (!m && autor) await intenta(`author=${e(autor)}&limit=60${L(lang)}`, .78);                                 // título con errata: lo busco entre los libros del autor
+  if (!m && conApellido) await intenta(`author=${e(apellido)}&limit=60${L(lang)}`, .78);
+  if (!m && sinRelleno !== norm(vars[0]) && sinRelleno.includes(' ')) await intenta(`title=${e(sinRelleno)}&limit=12${L(lang)}`, .8);
+  if (!m && lang !== 'en') await intenta(`title=${e(vars[0])}&limit=12${L(otro)}`, .8);
   const base = { clave: claveDe(b), actualizado: hoyISO() };
   if (!m) return Object.assign(base, { titulo: '', autor: '', isbn: '', portada: '', paginas: '', anio: '', ol: '', estado: 'nada' });
-  delete m.valor; return Object.assign(base, m, { estado: m.portada ? 'ok' : 'sin-portada' });
+  delete m.valor; delete m.cover; return Object.assign(base, m, { estado: m.portada ? 'ok' : 'sin-portada' });
 }
 
 let tejas = new Map(), elProg = null; // mosaicos pintados (para cambiarles la portada sin redibujar todo) y la barra de avance
