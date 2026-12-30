@@ -286,6 +286,9 @@ async function cargarTodo() {
     let id = await encontrarHoja();
     if (!id) { await crearHoja(); id = cfg.sheetId; }
     Object.assign(S, await leerLibrero(id)); S.error = null; guardarCache();
+    // La hoja de la casa se recuerda en tu librero: así sale sola en tus otros aparatos.
+    if (!cfg.casa && S.ajustes.biblioteca) { cfg.casa = { id: String(S.ajustes.biblioteca) }; guardarCfg(); }
+    else if (cfg.casa && S.ajustes.biblioteca !== cfg.casa.id) guardarAjuste('biblioteca', cfg.casa.id).catch(() => {});
   } catch (e) { if (e.message !== 'SIN_SESION') S.error = 'No pude cargar tu librero: ' + e.message; }
   S.cargando = false; render();
   cargarAmigos(); cargarCasa();
@@ -703,6 +706,7 @@ function abrirElegir(b) {
 function conectarCasa(texto) {
   const id = idDeHoja(texto); if (!id) { S.error = 'Ese no parece un enlace de Hojas de cálculo de Google.'; render(); return; }
   cfg.casa = { id }; guardarCfg(); S.casa = { libros: [] }; S.cat = {}; S.error = null; cargarCasa();
+  if (cfg.sheetId && tokenValido()) guardarAjuste('biblioteca', id).catch(() => {});
 }
 function tarjetaConectarCasa() {
   const inp = h('input', { placeholder: 'Pega el enlace de la hoja', inputmode: 'url', onkeydown: e => { if (e.key === 'Enter') conectarCasa(inp.value); } });
@@ -753,7 +757,7 @@ function tarjetaAjustesCasa() {
       h('a', { class: 'btn chico o', href: `https://docs.google.com/spreadsheets/d/${cfg.casa.id}`, target: '_blank', rel: 'noopener' }, 'Abrir la hoja ↗'),
       h('button', { class: 'btn chico o', onclick: () => compartirEnlace(enlaceCasa(), 'Los libros de la casa 📚 Ábrelo y entra con tu Google:') }, '📤 Mandar a mi pareja'),
       faltan ? h('button', { class: 'btn chico o', onclick: () => { S.tab = 'casa'; render(); buscarPortadas(true); } }, `Reintentar ${faltan} sin portada`) : null,
-      h('button', { class: 'btn chico o', style: 'color:var(--warn)', onclick: () => { if (confirm('¿Desconectar la hoja de la casa en este celular? La hoja no se borra.')) { delete cfg.casa; guardarCfg(); S.casa = { libros: [] }; S.cat = {}; localStorage.removeItem('libros:casa'); render(); } } }, 'Desconectar')));
+      h('button', { class: 'btn chico o', style: 'color:var(--warn)', onclick: () => { if (confirm('¿Desconectar la hoja de la casa en este celular? La hoja no se borra.')) { delete cfg.casa; guardarCfg(); S.casa = { libros: [] }; S.cat = {}; localStorage.removeItem('libros:casa'); guardarAjuste('biblioteca', '').catch(() => {}); render(); } } }, 'Desconectar')));
 }
 
 /* ---------- cálculos ---------- */
