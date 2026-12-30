@@ -133,7 +133,7 @@ header small{display:block;color:var(--ink-2);font-weight:700;font-size:13px}
 
 /* pestañas */
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;justify-content:space-around;align-items:center;max-width:620px;margin:0 auto;background:rgba(255,253,249,.94);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:8px 6px calc(8px + var(--safe-b))}
-nav.tabs button{flex:1;padding:4px 0;font-size:11px;font-weight:800;color:var(--ink-3);display:flex;flex-direction:column;align-items:center;gap:2px}
+nav.tabs button{flex:1;min-width:0;padding:4px 0;font-size:10.5px;font-weight:800;color:var(--ink-3);display:flex;flex-direction:column;align-items:center;gap:2px}
 nav.tabs button span{font-size:21px}
 nav.tabs button.on{color:var(--accent)}
 .portada-inicio{padding:70px 26px;text-align:center}
@@ -184,6 +184,9 @@ const cfg = Object.assign({ amigos: [] }, JSON.parse(localStorage.getItem('libro
     const id = qp.get('librero'), nombre = qp.get('de') || 'Tu pareja';
     if (!cfg.amigos.some(a => a.id === id)) cfg.amigos.push({ id, nombre });
     cfg.tabInicial = 'pareja'; guardarCfg(); history.replaceState(null, '', location.pathname);
+  }
+  if (qp.get('biblioteca')) { // enlace para conectar la hoja con los libros de la casa
+    cfg.casa = { id: qp.get('biblioteca') }; cfg.tabInicial = 'casa'; guardarCfg(); history.replaceState(null, '', location.pathname);
   } }
 
 const S = {
@@ -191,9 +194,11 @@ const S = {
   tab: cfg.tabInicial || 'inicio', estante: 'leyendo', filtro: '', orden: 'reciente',
   libros: [], progreso: [], ajustes: {}, yo: { nombre: '', email: '' }, gids: {},
   resultados: null, buscando: false, cargando: false, error: null, hoja: null, amigosData: {},
+  casa: { libros: [] }, cat: {}, casaVer: 'todos', casaFiltro: '', port: null,
 };
 delete cfg.tabInicial; guardarCfg();
 try { const c = JSON.parse(localStorage.getItem('libros:cache') || 'null'); if (c) Object.assign(S, c); } catch (_) {}
+try { const c = JSON.parse(localStorage.getItem('libros:casa') || 'null'); if (c && c.casa) { S.casa = c.casa; S.cat = c.cat || {}; } } catch (_) {}
 const guardarCache = () => { try { localStorage.setItem('libros:cache', JSON.stringify({ libros: S.libros, progreso: S.progreso.slice(-300), ajustes: S.ajustes, yo: S.yo })); } catch (_) {} };
 
 /* ---------- Google: sesión compartida con la Agenda ---------- */
@@ -283,7 +288,7 @@ async function cargarTodo() {
     Object.assign(S, await leerLibrero(id)); S.error = null; guardarCache();
   } catch (e) { if (e.message !== 'SIN_SESION') S.error = 'No pude cargar tu librero: ' + e.message; }
   S.cargando = false; render();
-  cargarAmigos();
+  cargarAmigos(); cargarCasa();
 }
 async function guardarLibro(b) {
   b.actualizado = new Date().toISOString();
@@ -423,6 +428,328 @@ function exportarCSV() {
   const a = h('a', { href: URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv' })), download: `librero-${hoyISO()}.csv` }); a.click();
 }
 
+/* ---------- Biblioteca de la casa: una hoja de Google con los libros que hay en casa ----------
+   La hoja es de ustedes (título, autor y una marca de leído / sin leer). La app solo la lee, y guarda
+   las portadas que encuentra en una pestaña «Portadas» de esa misma hoja para que les salgan a los dos. */
+const P_TAB = 'Portadas', P_COLS = ['clave', 'titulo', 'autor', 'isbn', 'portada', 'paginas', 'anio', 'ol', 'estado', 'actualizado'];
+const RE_SIN_LEER = /sin\s*leer|por\s*leer|pendiente|tbr|unread/i;
+const idDeHoja = s => { const m = /\/d\/([\w-]{20,})/.exec(String(s)) || /^([\w-]{25,})$/.exec(String(s).trim()); return m ? m[1] : ''; };
+const claveDe = b => norm(b.titulo) + '|' + norm(b.autor);
+const marcaSinLeer = () => (cfg.casa && cfg.casa.marca ? cfg.casa.marca === 'sinleer' : !!S.casa.auto);
+const sinLeer = b => (marcaSinLeer() ? !!b.marca : !b.marca);
+const deCasa = b => { const c = S.cat[claveDe(b)] || {}; return { titulo: b.titulo, autor: c.autor && (!b.autor || mismoAutor(b.autor, c.autor)) ? c.autor : b.autor || '', portada: c.portada || '', isbn: c.isbn || '', paginas: Number(c.paginas) || '', anio: Number(c.anio) || '', _casa: b }; };
+const enlaceCasa = () => `${location.origin}${location.pathname}?biblioteca=${encodeURIComponent(cfg.casa.id)}`;
+const guardarCasaCache = () => { try { localStorage.setItem('libros:casa', JSON.stringify({ casa: Object.assign({}, S.casa, { cargando: false }), cat: S.cat })); } catch (_) {} };
+
+// Lee una lista "libre": busca la fila de encabezados y las columnas de título, autor y marca.
+function desdeHojaLibre(filas) {
+  const txt = c => String(c ?? '').replace(/\s+/g, ' ').trim();
+  const RE_T = /^(t[ií]tulos?|titles?|libros?|nombre)$/i;
+  const ic = filas.slice(0, 8).findIndex(f => f.some(c => RE_T.test(txt(c))));
+  const cab = ic >= 0 ? filas[ic].map(txt) : [], datos = filas.slice(ic + 1);
+  const ancho = Math.max(0, ...datos.map(f => f.length));
+  const conTexto = k => datos.filter(f => /[a-záéíóúñ]{3}/i.test(txt(f[k]))).length;
+  let t = cab.findIndex(c => RE_T.test(c));
+  if (t < 0) { t = 0; for (let k = 1; k < ancho; k++) if (conTexto(k) > conTexto(t)) t = k; }
+  const m = cab.findIndex((c, k) => k !== t && /le[ií]d|read|estado|status|pendiente/i.test(c));
+  let a = cab.findIndex((c, k) => k !== t && /autor|author|escrit/i.test(c));
+  if (a < 0 && t + 1 !== m && t + 1 < ancho && !cab[t + 1] && conTexto(t + 1) >= Math.max(2, datos.length * .03)) a = t + 1;
+  const libros = datos.map(f => ({ titulo: txt(f[t]), autor: a >= 0 ? txt(f[a]) : '', marca: m >= 0 && !!txt(f[m]) && !/^(no|false|0|-)$/i.test(txt(f[m])) }))
+    .filter(b => norm(b.titulo));
+  return { libros, cabMarca: m >= 0 ? cab[m] : '' };
+}
+async function cargarCasa() {
+  if (!cfg.casa || !cfg.casa.id || S.casa.cargando || !tokenValido()) return;
+  S.casa.cargando = true; if (S.tab === 'casa') { S.mantenerScroll = true; render(); }
+  try {
+    const id = cfg.casa.id;
+    const meta = await api(`${SHEETS}/${id}?fields=properties.title,sheets.properties.title`);
+    const hojas = meta.sheets.map(s => s.properties.title);
+    const principal = hojas.includes(cfg.casa.tab) ? cfg.casa.tab : hojas.find(t => t !== P_TAB);
+    const aparte = hojas.find(t => t !== principal && t !== P_TAB && RE_SIN_LEER.test(t)), hayPort = hojas.includes(P_TAB);
+    const rango = t => 'ranges=' + encodeURIComponent(`'${t.replace(/'/g, "''")}'!A1:J3000`);
+    const r = await api(`${SHEETS}/${id}/values:batchGet?${[principal, aparte, hayPort ? P_TAB : null].filter(Boolean).map(rango).join('&')}`);
+    const vr = r.valueRanges.map(v => v.values || []), p = desdeHojaLibre(vr[0]);
+    let auto = RE_SIN_LEER.test(p.cabMarca);
+    if (!auto && aparte) { // ¿la marca significa "sin leer"? Sí, si los marcados son los de la pestaña «Sin leer».
+      const otros = new Set(desdeHojaLibre(vr[1]).libros.map(b => norm(b.titulo))), marcados = p.libros.filter(b => b.marca);
+      auto = marcados.length > 0 && marcados.filter(b => otros.has(norm(b.titulo))).length >= marcados.length * .6;
+    }
+    const cat = Object.fromEntries(Object.entries(S.cat).filter(([, v]) => !v._row)); // lo encontrado que aún no se guarda en la hoja
+    if (hayPort) vr[aparte ? 2 : 1].slice(1).forEach((f, i) => { if (!f[0]) return; const o = { _row: i + 2 }; P_COLS.forEach((c, k) => o[c] = f[k] ?? ''); cat[o.clave] = o; });
+    S.cat = cat;
+    S.casa = { libros: p.libros, nombre: String(meta.properties.title || '').trim(), auto, hayMarcas: p.libros.some(b => b.marca), hayPort, soloLocal: S.casa.soloLocal, error: null };
+  } catch (e) {
+    if (e.message !== 'SIN_SESION') S.casa.error = e.code === 404 || e.code === 403 ? 'No tengo acceso a esa hoja con tu cuenta. Pide que te la compartan con tu Gmail.' : 'No pude leer la hoja: ' + e.message;
+  }
+  S.casa.cargando = false; guardarCasaCache();
+  if (S.tab === 'casa') { S.mantenerScroll = true; render(); }
+  buscarPortadas();
+}
+async function guardarPortadas(entradas) {
+  if (S.casa.soloLocal || !entradas.length) return guardarCasaCache();
+  const fila = e => P_COLS.map(c => e[c] ?? '');
+  try {
+    if (!S.casa.hayPort) {
+      try { await api(`${SHEETS}/${cfg.casa.id}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests: [{ addSheet: { properties: { title: P_TAB, gridProperties: { frozenRowCount: 1, columnCount: P_COLS.length } } } }] }) }); }
+      catch (e) { if (e.code !== 400) throw e; } // ya existía: la creó el otro celular
+      await api(`${SHEETS}/${cfg.casa.id}/values/${P_TAB}!A1?valueInputOption=RAW`, { method: 'PUT', body: JSON.stringify({ values: [P_COLS] }) });
+      S.casa.hayPort = true;
+    }
+    const nuevas = entradas.filter(e => !e._row), viejas = entradas.filter(e => e._row);
+    if (nuevas.length) {
+      const r = await api(`${SHEETS}/${cfg.casa.id}/values/${P_TAB}!A:J:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, { method: 'POST', body: JSON.stringify({ values: nuevas.map(fila) }) });
+      const m = /!A(\d+)/.exec(r.updates.updatedRange); if (m) nuevas.forEach((e, i) => { e._row = +m[1] + i; });
+    }
+    if (viejas.length) await api(`${SHEETS}/${cfg.casa.id}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data: viejas.map(e => ({ range: `${P_TAB}!A${e._row}:J${e._row}`, values: [fila(e)] })) }) });
+  } catch (e) {
+    if (e.message === 'SIN_SESION') throw e;
+    if (e.code === 403) S.casa.soloLocal = true; // solo puedes ver la hoja: las portadas se quedan en este celular
+  }
+  guardarCasaCache();
+}
+
+/* Portadas: Open Library (sin clave). Compara título y autor "a ojo" porque la lista trae erratas y títulos en dos idiomas. */
+function distancia(a, b) {
+  if (a === b) return 0; if (!a.length || !b.length) return Math.max(a.length, b.length);
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { const cur = [i]; for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = cur; }
+  return prev[b.length];
+}
+// 1 = igual. Si uno es el comienzo del otro ("Verity" / "Verity: a novel") solo cuenta cuando `suelto` lo permite.
+function parecido(a, b, suelto) {
+  a = norm(a).replace(/^(the|el|la|los|las) /, ''); b = norm(b).replace(/^(the|el|la|los|las) /, '');
+  if (!a || !b) return 0; if (a === b) return 1;
+  const corto = a.length <= b.length ? a : b, largo = corto === a ? b : a;
+  if (suelto || corto.includes(' ')) {
+    if (largo.startsWith(corto + ' ') && corto.length >= 4) return .9;
+    if ((' ' + largo + ' ').includes(' ' + corto + ' ') && corto.length >= 8 && corto.length / largo.length >= .5) return .85;
+  }
+  return 1 - distancia(a, b) / Math.max(a.length, b.length);
+}
+function mismoAutor(a, b) {
+  const pa = norm(a).split(' ').filter(x => x.length >= 3 && x !== 'and'), pb = norm(b).split(' ').filter(x => x.length >= 3);
+  if (!pa.length) return true; if (!pb.length) return false;
+  return pa.some(x => pb.some(y => distancia(x, y) <= (Math.min(x.length, y.length) >= 6 ? 2 : Math.min(x.length, y.length) >= 4 ? 1 : 0)));
+}
+const idiomaDe = t => (/[ñáéíóú¿¡]/i.test(t) ? 'es' : /\b(the|of|and|to|you|with|for|is|my|we|it|in|from|me|not|your|our|us)\b/i.test(t) ? 'en'
+  : /\b(el|la|los|las|del|un|una|que|con|para|por|mi|tu|su|lo|al|es|y|de|en|se|no)\b/i.test(t) ? 'es' : '');
+const variantes = t => { const base = t.replace(/\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim(), partes = base.split(/\s*[:;]\s+|\s+[-–—]\s+/).filter(x => norm(x).length >= 3);
+  return partes.length > 1 ? [base, partes[partes.length - 1], partes[0]] : [base]; };
+const OL_PORT = 'key,title,author_name,cover_i,number_of_pages_median,first_publish_year,editions,editions.title,editions.cover_i,editions.isbn,editions.language';
+let olPausa = 0;
+async function olBuscar(params) {
+  const espera = olPausa + 450 - Date.now(); if (espera > 0) await new Promise(r => setTimeout(r, espera));
+  for (let intento = 0; ; intento++) {
+    const r = await fetch(`https://openlibrary.org/search.json?${params}&fields=${OL_PORT}`); olPausa = Date.now();
+    if (r.ok) return (await r.json()).docs || [];
+    if (intento >= 1 || (r.status !== 429 && r.status < 500)) throw new Error('Open Library ' + r.status);
+    await new Promise(x => setTimeout(x, 6000));
+  }
+}
+// De una lista de resultados, el que mejor coincide (o null). `min` es el parecido mínimo.
+function mejorDoc(docs, b, vars, min, lang) {
+  let mejor = null;
+  docs.forEach((d, orden) => {
+    const autores = (d.author_name || []).slice(0, 3).join(', ');
+    if (b.autor && !mismoAutor(b.autor, autores)) return;
+    const ed = ((d.editions || {}).docs || [])[0] || {};
+    const p = t => Math.max(...vars.map(v => parecido(v, t || '', !!b.autor)));
+    const pe = p(ed.title), po = p(d.title), punt = Math.max(pe, po);
+    if (punt < min) return;
+    const edVale = pe >= po - .001 && (!lang || !(ed.language || []).length || (ed.language || []).includes(lang === 'es' ? 'spa' : 'eng'));
+    const cover = (edVale && ed.cover_i) || d.cover_i || ed.cover_i || '';
+    const isbn = ((edVale ? ed.isbn : null) || []).find(x => x.length === 13) || ((edVale ? ed.isbn : null) || [])[0] || '';
+    const valor = punt * 100 + (cover ? 5 : 0) - orden * .5;
+    if (!mejor || valor > mejor.valor) mejor = { valor, titulo: String((pe >= po ? ed.title : d.title) || '').trim(), autor: autores, isbn,
+      portada: cover ? `https://covers.openlibrary.org/b/id/${cover}-M.jpg` : portadaPorIsbn(isbn), paginas: d.number_of_pages_median || '', anio: d.first_publish_year || '', ol: d.key || '' };
+  });
+  return mejor;
+}
+async function resolverPortada(b) {
+  const e = encodeURIComponent, vars = variantes(b.titulo), lang = idiomaDe(b.titulo), otro = lang === 'es' ? 'en' : 'es', L = l => (l ? '&lang=' + l : '');
+  const autor = String(b.autor || '').split(/,| y | and |&/)[0].trim();
+  let m = null;
+  const intenta = async (params, min) => { if (!m) m = mejorDoc(await olBuscar(params), b, vars, min, lang); };
+  if (autor) await intenta(`title=${e(vars[0])}&author=${e(autor)}&limit=6${L(lang)}`, .8);
+  await intenta(`title=${e(vars[0])}&limit=12${L(lang)}`, .8);
+  for (const v of vars.slice(1)) await intenta(`title=${e(v)}&limit=12${L(lang)}`, .8);
+  if (autor) await intenta(`author=${e(autor)}&limit=60${L(lang)}`, .78);   // título con errata: lo busco entre los libros del autor
+  if (!m && lang !== 'en') await intenta(`title=${e(vars[0])}&limit=12${L(otro || 'en')}`, .8);
+  const base = { clave: claveDe(b), actualizado: hoyISO() };
+  if (!m) return Object.assign(base, { titulo: '', autor: '', isbn: '', portada: '', paginas: '', anio: '', ol: '', estado: 'nada' });
+  delete m.valor; return Object.assign(base, m, { estado: m.portada ? 'ok' : 'sin-portada' });
+}
+
+let tejas = new Map(), elProg = null; // mosaicos pintados (para cambiarles la portada sin redibujar todo) y la barra de avance
+function pintarProgreso() {
+  if (!elProg) return; const p = S.port;
+  if (!p || (!p.activa && !p.aviso)) return elProg.replaceChildren();
+  elProg.replaceChildren(h('div', { class: 'card', style: 'padding:12px 14px;margin-bottom:12px' },
+    h('div', { class: 'fila', style: 'justify-content:space-between' },
+      h('b', { style: 'font-size:14px' }, p.activa ? `Buscando portadas… ${p.hechas} de ${p.total}` : p.aviso),
+      p.activa ? h('button', { class: 'btn chico', onclick: () => { p.cancelar = true; } }, 'Pausar') : h('button', { class: 'btn chico', onclick: () => buscarPortadas() }, 'Seguir')),
+    p.activa ? h('div', { class: 'barra', style: 'margin-bottom:0' }, h('i', { style: `width:${p.total ? p.hechas / p.total * 100 : 0}%` })) : null));
+}
+async function buscarPortadas(reintentar) {
+  if ((S.port && S.port.activa) || !cfg.casa || !tokenValido()) return;
+  const faltan = [], vistos = new Set();
+  for (const b of S.casa.libros) { const k = claveDe(b); if (vistos.has(k)) continue; vistos.add(k); const c = S.cat[k]; if (!c || (reintentar && c.estado === 'nada')) faltan.push(b); }
+  const p = S.port = { activa: true, hechas: 0, total: faltan.length, aviso: null };
+  let lote = Object.values(S.cat).filter(e => !e._row && !S.casa.soloLocal);
+  try {
+    if (lote.length) { await guardarPortadas(lote.slice(0, 500)); lote = []; }
+    if (!faltan.length) { p.activa = false; return; }
+    pintarProgreso();
+    for (const b of faltan) {
+      if (p.cancelar) { p.aviso = `Pausado: ${p.total - p.hechas} portadas por buscar`; break; }
+      const k = claveDe(b), ent = await resolverPortada(b);
+      if (S.cat[k] && S.cat[k]._row) ent._row = S.cat[k]._row;
+      S.cat[k] = ent; lote.push(ent); p.hechas++;
+      (tejas.get(k) || []).forEach(([el, lib]) => { const vieja = el.querySelector('.portada'); if (vieja && el.isConnected) vieja.replaceWith(Portada(deCasa(lib))); });
+      pintarProgreso();
+      if (lote.length >= 20) { await guardarPortadas(lote); lote = []; }
+    }
+    if (lote.length) await guardarPortadas(lote);
+  } catch (e) { guardarCasaCache(); p.aviso = e.message === 'SIN_SESION' ? 'Reconecta para seguir con las portadas' : 'Open Library no contestó. Faltan ' + (p.total - p.hechas); }
+  p.activa = false; pintarProgreso();
+  completarMios().catch(() => {});
+}
+// A mis libros que vinieron de la biblioteca sin portada, se la pongo cuando ya se encontró.
+async function completarMios() {
+  if (!cfg.sheetId || !tokenValido()) return;
+  const porTitulo = {}; for (const b of S.casa.libros) { const c = S.cat[claveDe(b)]; if (c && c.estado !== 'nada') porTitulo[norm(b.titulo)] = c; }
+  const cambios = [];
+  for (const b of S.libros) {
+    const c = porTitulo[norm(b.titulo)]; if (!c || !b._row || (b.portada && b.autor)) continue;
+    if (b.autor && c.autor && !mismoAutor(b.autor, c.autor)) continue;
+    if (!b.portada && !c.portada && b.autor) continue;
+    b.portada = b.portada || c.portada; b.autor = b.autor || c.autor; b.isbn = b.isbn || c.isbn; b.paginas = b.paginas || Number(c.paginas) || ''; b.anio = b.anio || Number(c.anio) || '';
+    cambios.push(b);
+  }
+  for (let i = 0; i < cambios.length; i += 100) await api(`${SHEETS}/${cfg.sheetId}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW',
+    data: cambios.slice(i, i + 100).map(b => ({ range: `Libros!A${b._row}:${ULT}${b._row}`, values: [aFila(b)] })) }) });
+  if (cambios.length) { guardarCache(); if (S.tab !== 'casa' && !S.hoja) { S.mantenerScroll = true; render(); } }
+}
+// Pasar la biblioteca a mi librero: lo que no está marcado como sin leer entra a Leídos, lo demás a Quiero leer.
+const clavePropia = b => norm(b.titulo) + '|' + norm(b.autor).split(' ')[0];
+const loTengo = v => !!buscarMio(v) || S.libros.some(x => norm(x.titulo) === norm(v.titulo) && (!x.autor || !v.autor || mismoAutor(x.autor, v.autor)));
+function porPasar(estanteSinMarca) {
+  const vistos = new Set(), lista = [];
+  for (const b of S.casa.libros) {
+    const v = deCasa(b), k = clavePropia(v);
+    if (vistos.has(k) || vistos.has(norm(b.titulo) + '|') || loTengo(v)) continue;
+    vistos.add(k); vistos.add(norm(b.titulo) + '|');
+    lista.push(Object.assign(v, { estante: S.casa.hayMarcas ? (sinLeer(b) ? 'por-leer' : 'leido') : estanteSinMarca }));
+  }
+  return lista;
+}
+async function pasarAMiLibrero(lista) {
+  const filas = lista.map(v => aFila({ id: nuevoId(), isbn: v.isbn, titulo: v.titulo, autor: v.autor, portada: v.portada, paginas: v.paginas, estante: v.estante, calif: '', resena: '', inicio: '', fin: '',
+    agregado: hoyISO(), pagina: '', gid: '', grid: '', etiquetas: 'casa', anio: v.anio, editorial: '', promGr: '', actualizado: '' }));
+  for (let i = 0; i < filas.length; i += 400) await api(`${SHEETS}/${cfg.sheetId}/values/Libros!A:${ULT}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, { method: 'POST', body: JSON.stringify({ values: filas.slice(i, i + 400) }) });
+  Object.assign(S, await leerLibrero(cfg.sheetId)); guardarCache();
+}
+function abrirPasar() {
+  let sinMarca = 'leido';
+  const dibujar = () => {
+    const lista = porPasar(sinMarca), n = e => lista.filter(v => v.estante === e).length, ya = S.casa.libros.length - lista.length;
+    return velo(h('h3', { class: 'serif', style: 'font-size:20px' }, 'Pasar a mi librero'),
+      h('p', { class: 'nota' }, 'Copia los libros de la casa a TU librero, para calificarlos y llevar tu cuenta. Hazlo solo si esta lista es de lo que tú has leído; si es de tu pareja, mejor agrega uno por uno los que sí leíste.'),
+      S.casa.hayMarcas ? h('div', { class: 'campo' }, h('label', {}, 'En la hoja, la marca (x) significa'),
+        h('div', { class: 'chips' }, [['sinleer', 'Sin leer'], ['leido', 'Ya leído']].map(([k, t]) => h('button', { class: marcaSinLeer() === (k === 'sinleer') ? 'on' : '', onclick: () => { cfg.casa.marca = k; guardarCfg(); render(); } }, t))))
+        : h('div', { class: 'campo' }, h('label', {}, 'La hoja no marca cuáles leíste. Ponlos en'),
+          h('div', { class: 'chips' }, [['leido', 'Leídos'], ['por-leer', 'Quiero leer']].map(([k, t]) => h('button', { class: sinMarca === k ? 'on' : '', onclick: () => { sinMarca = k; render(); } }, t)))),
+      h('div', { class: 'card', style: 'padding:4px 14px' },
+        h('div', { class: 'dato' }, h('span', {}, 'A Leídos'), h('span', {}, String(n('leido')))), h('div', { class: 'dato' }, h('span', {}, 'A Quiero leer'), h('span', {}, String(n('por-leer')))),
+        h('div', { class: 'dato' }, h('span', {}, 'Ya los tenías o están repetidos'), h('span', {}, String(ya)))),
+      h('p', { class: 'nota' }, 'Los leídos entran sin fecha, así no cuentan para el reto de este año.'),
+      h('div', { class: 'fila', style: 'margin-top:12px' }, h('button', { class: 'btn', style: 'flex:1', onclick: cerrarHoja }, 'Cancelar'),
+        h('button', { class: 'btn p', style: 'flex:1', disabled: !lista.length || !!S.importando, onclick: async () => {
+          S.importando = 'Pasando…'; render();
+          try { await pasarAMiLibrero(lista); S.importando = null; S.hoja = null; S.tab = 'librero'; S.estante = n('leido') ? 'leido' : 'por-leer'; festejar(`¡${lista.length} libros en tu librero! 📚`, true); }
+          catch (e) { S.importando = null; if (e.message !== 'SIN_SESION') S.error = 'No pude pasarlos: ' + e.message; }
+          render();
+        } }, S.importando || (lista.length ? `Pasar ${lista.length} libros` : 'Ya están todos'))));
+  };
+  abrirHoja(dibujar);
+}
+// Elegir a mano la edición / portada correcta de un libro de la casa.
+function abrirElegir(b) {
+  let res = null, cargando = false;
+  const inp = h('input', { type: 'search', value: [b.titulo, b.autor].filter(Boolean).join(' '), enterkeyhint: 'search', onkeydown: e => { if (e.key === 'Enter') ir(); } });
+  const ir = async () => { cargando = true; render(); try { res = await buscar(inp.value.trim()); } catch (_) { res = []; } cargando = false; if (S.hoja === dibujar) render(); };
+  const elegir = r => hacer(async () => {
+    const k = claveDe(b), ent = { clave: k, titulo: r.titulo, autor: r.autor || '', isbn: r.isbn || '', portada: r.portada || portadaPorIsbn(r.isbn), paginas: r.paginas || '', anio: r.anio || '', ol: r.ol || '', estado: 'ok', actualizado: hoyISO() };
+    if (S.cat[k] && S.cat[k]._row) ent._row = S.cat[k]._row;
+    S.cat[k] = ent; await guardarPortadas([ent]);
+    const mio = buscarMio(deCasa(b)); if (mio && ent.portada) { mio.portada = ent.portada; mio.isbn = ent.isbn || mio.isbn; mio.paginas = mio.paginas || ent.paginas; await guardarLibro(mio); }
+    cerrarHoja();
+  }, 'Portada cambiada 🖼️');
+  const dibujar = () => velo(h('h3', { class: 'serif', style: 'font-size:20px' }, 'Elegir portada'), h('div', { class: 'nota' }, `Para «${b.titulo}». Toca la edición correcta.`),
+    h('div', { class: 'buscador', style: 'margin-top:12px' }, inp, h('button', { class: 'btn p', onclick: ir }, 'Buscar')),
+    cargando ? h('div', { class: 'vacio' }, 'Buscando…') : res && !res.length ? h('div', { class: 'vacio' }, 'Nada con ese nombre. Prueba con menos palabras.')
+      : res ? h('div', { class: 'card', style: 'padding:6px 14px' }, res.map(r => h('button', { class: 'renglon', onclick: () => elegir(r) }, Portada(r),
+        h('div', { class: 'tx' }, h('b', {}, r.titulo), h('small', {}, [r.autor, r.anio].filter(Boolean).join(' · '))))))
+      : null);
+  abrirHoja(dibujar); ir();
+}
+function conectarCasa(texto) {
+  const id = idDeHoja(texto); if (!id) { S.error = 'Ese no parece un enlace de Hojas de cálculo de Google.'; render(); return; }
+  cfg.casa = { id }; guardarCfg(); S.casa = { libros: [] }; S.cat = {}; S.error = null; cargarCasa();
+}
+function tarjetaConectarCasa() {
+  const inp = h('input', { placeholder: 'Pega el enlace de la hoja', inputmode: 'url', onkeydown: e => { if (e.key === 'Enter') conectarCasa(inp.value); } });
+  return h('div', { class: 'card' },
+    h('p', { class: 'nota', style: 'margin:0 0 10px' }, 'Si ya tienen una hoja de Google con los libros de la casa (título, autor y cuáles faltan por leer), conéctala: aquí la ven con portadas y pasan a su librero lo que quieran. La hoja sigue siendo la original; la app solo le agrega una pestaña «Portadas».'),
+    h('div', { class: 'buscador' }, inp, h('button', { class: 'btn p', onclick: () => conectarCasa(inp.value) }, 'Conectar')));
+}
+
+/* ----- BIBLIOTECA DE LA CASA ----- */
+function vistaCasa() {
+  const L = S.casa.libros || [], conMarca = !!S.casa.hayMarcas, nSin = conMarca ? L.filter(sinLeer).length : 0;
+  const sec = h('div', {}, cabecera('Biblioteca', !cfg.casa ? 'Los libros que hay en casa' : S.casa.cargando && !L.length ? 'cargando…' : `${L.length} libros en casa` + (conMarca ? ` · ${nSin} sin leer` : ''),
+    cfg.casa ? h('button', { class: 'icono', onclick: () => cargarCasa(), 'aria-label': 'Actualizar la biblioteca' }, '↻') : null));
+  const s = h('div', { class: 'sec' }); sec.append(s);
+  if (!cfg.casa) { s.append(tarjetaConectarCasa()); return sec; }
+  if (S.casa.error) s.append(h('div', { class: 'aviso', style: 'margin:0 0 10px' }, '⚠️ ' + S.casa.error));
+  elProg = h('div', {}); s.append(elProg); pintarProgreso();
+  if (!L.length) { s.append(h('div', { class: 'vacio' }, S.casa.cargando ? 'Leyendo la hoja…' : S.casa.error ? '' : 'La hoja no tiene libros todavía.')); return sec; }
+  if (!['todos', 'sin', 'leidos', 'mios'].includes(S.casaVer) || (!conMarca && S.casaVer !== 'mios')) S.casaVer = 'todos';
+  const faltanMios = L.filter(b => !loTengo(deCasa(b))).length;
+  s.append(h('div', { class: 'segm' }, [['todos', `Todos ${L.length}`], conMarca ? ['sin', `Sin leer ${nSin}`] : null, conMarca ? ['leidos', `Leídos ${L.length - nSin}`] : null, ['mios', `No tengo ${faltanMios}`]].filter(Boolean)
+    .map(([k, t]) => h('button', { class: S.casaVer === k ? 'on' : '', onclick: () => { S.casaVer = k; render(); } }, t))));
+  const inp = h('input', { placeholder: 'Filtrar por título o autor', value: S.casaFiltro || '', oninput: e => { S.casaFiltro = e.target.value; pintar(); } });
+  s.append(h('div', { class: 'buscador', style: 'margin-top:12px' }, inp, h('button', { class: 'btn', style: 'flex:none', onclick: abrirPasar }, 'Pasar a mi librero')));
+  const rej = h('div', { class: 'rejilla' }); s.append(rej);
+  function pintar() {
+    let lista = S.casaVer === 'sin' ? L.filter(sinLeer) : S.casaVer === 'leidos' ? L.filter(b => !sinLeer(b)) : S.casaVer === 'mios' ? L.filter(b => !loTengo(deCasa(b))) : L;
+    if (S.casaFiltro) { const f = norm(S.casaFiltro); lista = lista.filter(b => norm(b.titulo + ' ' + deCasa(b).autor).includes(f)); }
+    tejas = new Map();
+    rej.replaceChildren(...(lista.length ? lista.map(b => {
+      const v = deCasa(b), el = h('button', { class: 'lib', onclick: () => abrirFicha(deCasa(b)) }, Portada(v), h('b', {}, b.titulo),
+        h('small', {}, conMarca && sinLeer(b) ? h('span', { style: 'color:var(--accent)' }, 'Sin leer' + (v.autor ? ' · ' : '')) : null, v.autor));
+      const k = claveDe(b); tejas.set(k, (tejas.get(k) || []).concat([[el, b]]));
+      return el;
+    }) : [h('div', { class: 'vacio', style: 'grid-column:1/-1' }, S.casaFiltro ? 'Nada con ese nombre.' : 'Nada por aquí.')]));
+  }
+  pintar();
+  return sec;
+}
+function tarjetaAjustesCasa() {
+  if (!cfg.casa) return tarjetaConectarCasa();
+  const faltan = Object.values(S.cat).filter(c => c.estado === 'nada').length;
+  return h('div', { class: 'card' },
+    h('b', {}, S.casa.nombre || 'Hoja conectada'), h('div', { class: 'nota' }, `${(S.casa.libros || []).length} libros` + (S.casa.soloLocal ? ' · solo puedes verla: las portadas se guardan en este celular' : '')),
+    S.casa.hayMarcas ? h('div', { class: 'campo' }, h('label', {}, 'La marca (x) de la hoja significa'),
+      h('div', { class: 'chips' }, [['sinleer', 'Sin leer'], ['leido', 'Ya leído']].map(([k, t]) => h('button', { class: marcaSinLeer() === (k === 'sinleer') ? 'on' : '', onclick: () => { cfg.casa.marca = k; guardarCfg(); render(); } }, t)))) : null,
+    h('div', { class: 'fila', style: 'margin-top:12px;flex-wrap:wrap' },
+      h('a', { class: 'btn chico o', href: `https://docs.google.com/spreadsheets/d/${cfg.casa.id}`, target: '_blank', rel: 'noopener' }, 'Abrir la hoja ↗'),
+      h('button', { class: 'btn chico o', onclick: () => compartirEnlace(enlaceCasa(), 'Los libros de la casa 📚 Ábrelo y entra con tu Google:') }, '📤 Mandar a mi pareja'),
+      faltan ? h('button', { class: 'btn chico o', onclick: () => { S.tab = 'casa'; render(); buscarPortadas(true); } }, `Reintentar ${faltan} sin portada`) : null,
+      h('button', { class: 'btn chico o', style: 'color:var(--warn)', onclick: () => { if (confirm('¿Desconectar la hoja de la casa en este celular? La hoja no se borra.')) { delete cfg.casa; guardarCfg(); S.casa = { libros: [] }; S.cat = {}; localStorage.removeItem('libros:casa'); render(); } } }, 'Desconectar')));
+}
+
 /* ---------- cálculos ---------- */
 const del = est => S.libros.filter(b => b.estante === est);
 const pct = b => b.paginas ? Math.min(100, Math.round((Number(b.pagina) || 0) / b.paginas * 100)) : 0;
@@ -474,7 +801,7 @@ function render() {
   if (!tokenValido() && !localStorage.getItem('libros:entro')) return app.append(vistaPortada());
   if (!tokenValido()) app.append(h('button', { class: 'reconectar', onclick: login }, '🔄 Tu sesión de Google se pausó. Toca aquí para reconectar.'));
   if (S.error) app.append(h('div', { class: 'aviso' }, '⚠️ ' + S.error));
-  app.append({ inicio: vistaInicio, librero: vistaLibrero, buscar: vistaBuscar, pareja: vistaPareja, ajustes: vistaAjustes }[S.tab]());
+  app.append({ inicio: vistaInicio, librero: vistaLibrero, buscar: vistaBuscar, casa: vistaCasa, pareja: vistaPareja, ajustes: vistaAjustes }[S.tab]());
   app.append(tabs());
   if (S.hoja) app.append(S.hoja());
   if (S.mantenerScroll) scrollTo(0, scroll); S.mantenerScroll = false;
@@ -599,6 +926,7 @@ async function agregar(r, estante) {
 
 /* ----- FICHA del libro ----- */
 function abrirFicha(b) {
+  const deLaCasa = b._casa || null;
   const mio = b.id ? b : buscarMio(b);
   const libro = mio || b, esMio = !!mio;
   let info = null; let descLarga = false;
@@ -608,8 +936,11 @@ function abrirFicha(b) {
     cont.push(h('div', { class: 'ficha' }, Portada(libro, 112, 168), h('div', {},
       h('h3', {}, libro.titulo), h('div', { class: 'a' }, libro.autor),
       h('div', { class: 'nota', style: 'margin-top:6px' }, [libro.anio, libro.paginas ? libro.paginas + ' págs.' : (info && info.paginas ? info.paginas + ' págs.' : ''), libro.editorial].filter(Boolean).join(' · ')))));
+    if (deLaCasa) cont.push(h('div', { class: 'fila', style: 'margin-top:10px;justify-content:space-between' },
+      h('span', { class: 'nota' }, '🏠 Está en casa' + (S.casa.hayMarcas && sinLeer(deLaCasa) ? ' · sin leer' : '')),
+      h('button', { class: 'btn chico o', onclick: () => abrirElegir(deLaCasa) }, '🖼️ Otra portada')));
     // estante
-    cont.push(h('div', { class: 'campo' }, h('label', {}, esMio ? 'En mi librero' : 'Agregar a'),
+    cont.push(h('div', { class: 'campo' }, h('label', {}, esMio ? 'En mi librero' : 'Agregar a mi librero'),
       h('div', { class: 'chips' }, ESTANTES.map(([k, n]) => h('button', { class: esMio && libro.estante === k ? 'on' : '', onclick: () => cambiarEstante(k) }, n)))));
     if (esMio && libro.estante === 'leyendo') cont.push(h('div', { class: 'card' },
       h('div', { class: 'barra', style: 'margin-top:0' }, h('i', { style: `width:${pct(libro)}%` })),
@@ -757,8 +1088,8 @@ function tarjetaCompartir() {
     h('div', { class: 'nota', style: 'word-break:break-all;background:var(--bg);border:1.5px dashed var(--line);border-radius:12px;padding:8px 10px;margin:6px 0 10px' }, cfg.sheetId ? enlaceLibrero() : '…'),
     h('button', { class: 'btn', onclick: () => compartirEnlace(enlaceLibrero()) }, '📤 Mandar enlace'));
 }
-async function compartirEnlace(link) {
-  const texto = `Te compartí mi librero 📚 Ábrelo aquí y entra con tu Google: ${link}`;
+async function compartirEnlace(link, frase) {
+  const texto = `${frase || 'Te compartí mi librero 📚 Ábrelo aquí y entra con tu Google:'} ${link}`;
   if (navigator.share) { try { await navigator.share({ title: 'Mi librero', text: texto }); return; } catch (_) {} }
   try { await navigator.clipboard.writeText(texto); festejar('Enlace copiado 📋'); } catch (_) { prompt('Copia este enlace:', link); }
 }
@@ -780,20 +1111,21 @@ function vistaAjustes() {
   s.append(h('h2', {}, '🎯 Reto'), h('div', { class: 'card fila', style: 'justify-content:space-between' },
     h('span', {}, `Meta ${anio}: `, h('b', {}, String(S.ajustes['meta_' + anio] || '—'))), h('button', { class: 'btn chico', onclick: abrirMeta }, 'Cambiar')));
   s.append(h('h2', {}, '💞 Pareja'), tarjetaCompartir());
+  s.append(h('h2', {}, '🏠 Biblioteca de la casa'), tarjetaAjustesCasa());
   s.append(h('h2', {}, '👤 Cuenta'), h('div', { class: 'card' },
     h('b', {}, S.yo.email || '—'),
     h('div', { class: 'fila', style: 'margin-top:12px;flex-wrap:wrap' },
       cfg.sheetId ? h('a', { class: 'btn chico o', href: `https://docs.google.com/spreadsheets/d/${cfg.sheetId}`, target: '_blank', rel: 'noopener' }, 'Abrir mi hoja ↗') : null,
       h('button', { class: 'btn chico o', onclick: exportarCSV }, 'Descargar CSV'),
       h('a', { class: 'btn chico o', href: '../' }, 'Ir a la Agenda'),
-      h('button', { class: 'btn chico o', onclick: () => { if (confirm('¿Cerrar sesión de Google en este celular?')) { ['tok', 'tokv', 'tokScopes', 'yaEntro', 'libros:entro', 'libros:cache'].forEach(k => localStorage.removeItem(k)); S.token = null; render(); } } }, 'Cerrar sesión'))));
+      h('button', { class: 'btn chico o', onclick: () => { if (confirm('¿Cerrar sesión de Google en este celular?')) { ['tok', 'tokv', 'tokScopes', 'yaEntro', 'libros:entro', 'libros:cache', 'libros:casa'].forEach(k => localStorage.removeItem(k)); S.token = null; render(); } } }, 'Cerrar sesión'))));
   s.append(h('p', { class: 'nota', style: 'text-align:center;margin:24px 0' }, 'Búsqueda con Google Books y Open Library. ', h('a', { href: '../privacidad.html', style: 'color:var(--ink-3)' }, 'Privacidad')));
   return sec;
 }
 
 function tabs() {
   const b = (id, ic, n) => h('button', { class: S.tab === id ? 'on' : '', onclick: () => { S.tab = id; S.error = null; render(); scrollTo(0, 0); } }, h('span', {}, ic), n);
-  return h('nav', { class: 'tabs' }, b('inicio', '📖', 'Inicio'), b('librero', '📚', 'Librero'), b('buscar', '🔎', 'Buscar'), b('pareja', '💞', 'Pareja'), b('ajustes', '⚙️', 'Ajustes'));
+  return h('nav', { class: 'tabs' }, b('inicio', '📖', 'Inicio'), b('librero', '📚', 'Librero'), b('casa', '🏠', 'Casa'), b('buscar', '🔎', 'Buscar'), b('pareja', '💞', 'Pareja'), b('ajustes', '⚙️', 'Ajustes'));
 }
 
 /* ---------- festejo ---------- */
