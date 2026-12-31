@@ -30,6 +30,9 @@ h1,h2,h3{margin:0;font-weight:800}
 
 /* ---- cabecera ---- */
 header{position:sticky;top:0;z-index:5;background:linear-gradient(var(--bg) 85%,transparent);padding:14px 18px 10px}
+.apps{display:flex;gap:2px;width:max-content;margin:0 auto 10px;background:var(--line);border-radius:999px;padding:3px}
+.apps a,.apps span{padding:5px 14px;border-radius:999px;font-size:12.5px;font-weight:800;color:var(--ink-2);text-decoration:none;white-space:nowrap}
+.apps .on{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
 .top{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .top h1{font-size:24px;letter-spacing:-.3px}
 .top small{display:block;font-size:13px;color:var(--ink-2);font-weight:700}
@@ -579,7 +582,8 @@ function cabecera() {
   };
   const sub = S.tab === 'hoy' && S.vista !== 'dia' ? (S.cargando ? 'actualizando…' : tituloAgenda())
     : `${cap(DIAS[d.getDay()])} ${d.getDate()} de ${MESES[d.getMonth()]} · ${S.cargando ? 'actualizando…' : tituloAgenda()}`;
-  return h('header', {}, h('div', { class: 'top' },
+  return h('header', {}, h('div', { class: 'apps' }, h('span', { class: 'on' }, '🗓 Agenda'), h('a', { href: 'libros/' }, '📚 Librero')),
+    h('div', { class: 'top' },
     h('div', {}, h('h1', {}, titulo), h('small', {}, sub)),
     S.tab === 'hoy' ? h('div', { class: 'nav' },
       h('button', { onclick: () => mover(-1) }, '‹'),
