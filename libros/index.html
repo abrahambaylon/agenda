@@ -19,33 +19,33 @@
   --r:20px; --shadow:0 6px 22px rgba(60,40,20,.08); --safe-b:env(safe-area-inset-bottom,0px);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Nunito,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:16px;line-height:1.35}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Nunito,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:17px;line-height:1.35}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
 input,select,textarea{font:inherit;color:inherit}
 h1,h2,h3{margin:0}
 .serif{font-family:Fraunces,Georgia,serif;letter-spacing:-.2px}
 #app{max-width:620px;margin:0 auto;min-height:100dvh;padding-bottom:calc(92px + var(--safe-b))}
-header{padding:18px 18px 8px;display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+header{padding:16px var(--m) 8px;display:flex;align-items:flex-end;justify-content:space-between;gap:8px}
 .apps{display:flex;gap:2px;width:max-content;margin:12px auto 0;background:var(--line);border-radius:999px;padding:3px}
-.apps a,.apps span{padding:5px 14px;border-radius:999px;font-size:12.5px;font-weight:800;color:var(--ink-2);text-decoration:none;white-space:nowrap}
+.apps a,.apps span{padding:5px 14px;border-radius:999px;font-size:13px;font-weight:800;color:var(--ink-2);text-decoration:none;white-space:nowrap}
 .apps .on{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
 header h1{font-family:Fraunces,Georgia,serif;font-size:28px;font-weight:700}
 header small{display:block;color:var(--ink-2);font-weight:700;font-size:13px}
 .icono{width:40px;height:40px;border-radius:12px;background:var(--card);box-shadow:var(--shadow);display:grid;place-items:center;font-size:18px;flex:none}
-.sec{padding:0 18px}
-.sec>h2{font-family:Fraunces,Georgia,serif;font-size:19px;margin:22px 0 10px;display:flex;justify-content:space-between;align-items:baseline}
+.sec{padding:0 var(--m)}
+.sec>h2{font-family:Fraunces,Georgia,serif;font-size:20px;margin:24px 0 8px;display:flex;justify-content:space-between;align-items:baseline}
 .sec>h2 small{font-family:Nunito,sans-serif;font-size:13px;color:var(--ink-3)}
 .card{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);padding:16px}
 .nota{color:var(--ink-2);font-size:13px;font-weight:700}
 .vacio{color:var(--ink-3);font-weight:700;text-align:center;padding:26px 10px}
-.btn{padding:10px 14px;border-radius:14px;font-weight:800;font-size:14px;background:var(--line);white-space:nowrap}
+.btn{padding:10px 14px;border-radius:14px;font-weight:800;font-size:15px;background:var(--line);white-space:nowrap}
 .btn.p{background:var(--accent);color:#fff}
 .btn.o{background:transparent;box-shadow:inset 0 0 0 1.5px var(--line)}
 .btn.chico{padding:7px 11px;font-size:13px}
 .btn:disabled{opacity:.45}
 .fila{display:flex;gap:8px;align-items:center}
-.aviso{margin:8px 18px;padding:10px 14px;border-radius:12px;background:#FFF4D6;color:#6B4F00;font-weight:700;font-size:13px}
-.reconectar{display:block;width:calc(100% - 36px);margin:4px 18px 10px;padding:12px 14px;border-radius:14px;background:#FFF4D6;color:#6B4F00;font-weight:800;font-size:14px;text-align:left}
+.aviso{margin:8px var(--m);padding:10px 14px;border-radius:12px;background:#FFF4D6;color:#6B4F00;font-weight:700;font-size:13px}
+.reconectar{display:block;width:calc(100% - 2*var(--m));margin:8px var(--m);padding:12px 14px;border-radius:14px;background:#FFF4D6;color:#6B4F00;font-weight:800;font-size:15px;text-align:left}
 
 /* portadas */
 .portada{position:relative;border-radius:6px 10px 10px 6px;overflow:hidden;background:var(--line);flex:none;box-shadow:0 3px 10px rgba(40,25,10,.18)}
@@ -59,15 +59,15 @@ header small{display:block;color:var(--ink-2);font-weight:700;font-size:13px}
 .portada::after{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:rgba(0,0,0,.12)}
 
 /* leyendo ahora */
-.leyendo{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 18px 8px;margin:0 -18px}
+.leyendo{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px var(--m) 8px;margin:0 calc(-1*var(--m))}
 .leyendo::-webkit-scrollbar{display:none}
-.ly{scroll-snap-align:start;flex:0 0 min(86%,420px);background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);padding:14px;display:flex;gap:14px}
+.ly{scroll-snap-align:start;flex:0 0 min(86%,420px);background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);padding:14px;display:flex;gap:16px}
 .ly .info{flex:1;min-width:0;display:flex;flex-direction:column}
 .ly .t{font-family:Fraunces,Georgia,serif;font-weight:700;font-size:17px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ly .a{color:var(--ink-2);font-weight:700;font-size:13px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .barra{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin:10px 0 4px}
 .barra i{display:block;height:100%;border-radius:99px;background:var(--accent)}
-.ly .acc{display:flex;gap:6px;margin-top:auto;padding-top:10px}
+.ly .acc{display:flex;gap:8px;margin-top:auto;padding-top:10px}
 
 /* reto */
 .reto{display:flex;gap:16px;align-items:center}
@@ -82,18 +82,18 @@ header small{display:block;color:var(--ink-2);font-weight:700;font-size:13px}
 .meses span{font-size:10px;color:var(--ink-3);font-weight:800}
 .cifras{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
 .cifras div{background:var(--bg);border-radius:12px;padding:8px 10px}
-.cifras b{display:block;font-size:18px;font-weight:800}
-.cifras span{font-size:12px;color:var(--ink-2);font-weight:700}
+.cifras b{display:block;font-size:20px;font-weight:800}
+.cifras span{font-size:13px;color:var(--ink-2);font-weight:700}
 
 /* listas y rejillas */
-.segm{display:flex;background:#EAE2D5;border-radius:14px;padding:4px;gap:2px;overflow-x:auto}
+.segm{display:flex;background:var(--line);border-radius:14px;padding:4px;gap:2px;overflow-x:auto}
 .segm button{flex:1;padding:8px 6px;border-radius:11px;font-weight:800;font-size:13px;white-space:nowrap}
-.segm button.on{background:#fff;box-shadow:var(--shadow)}
-.rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:14px 12px;margin-top:14px}
+.segm button.on{background:var(--pill);box-shadow:var(--shadow)}
+.rejilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:16px 12px;margin-top:14px}
 .rejilla .lib{text-align:left;display:flex;flex-direction:column;gap:5px;min-width:0}
 .rejilla .lib .portada{width:100%;aspect-ratio:2/3}
 .rejilla .lib b{font-size:13px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.rejilla .lib small{font-size:12px;color:var(--ink-2);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rejilla .lib small{font-size:13px;color:var(--ink-2);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .renglon{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);width:100%;text-align:left}
 .renglon:last-child{border-bottom:0}
 .renglon .portada{width:46px;height:69px}
@@ -102,40 +102,42 @@ header small{display:block;color:var(--ink-2);font-weight:700;font-size:13px}
 .renglon .tx small{display:block;color:var(--ink-2);font-weight:700;font-size:13px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .buscador{display:flex;gap:8px;margin:4px 0 12px}
 .buscador input,.campo input,.campo select,.campo textarea{flex:1;width:100%;padding:12px 14px;border-radius:14px;border:1.5px solid var(--line);background:var(--card)}
-.campo{margin:10px 0}
-.campo label{display:block;font-size:12px;font-weight:800;color:var(--ink-3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
+.campo{margin:8px 0;min-width:0}
+.fila>.campo{flex:1}
+.campo input{min-width:0}
+.campo label{display:block;font-size:13px;font-weight:800;color:var(--ink-3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
 .campo textarea{min-height:110px;resize:vertical;line-height:1.4}
 
 /* estrellas */
 .estrellas{display:inline-block;width:max-content;align-self:flex-start;letter-spacing:1px;color:var(--star);line-height:1;flex:none}
 .estrellas.chicas{font-size:12px}
 .calificar{display:flex;gap:4px}
-.calificar .st{position:relative;width:38px;height:38px;font-size:34px;line-height:38px;color:#E4DACB}
+.calificar .st{position:relative;width:38px;height:38px;font-size:34px;line-height:38px;color:var(--vacia)}
 .calificar .st .lleno{position:absolute;inset:0;overflow:hidden;color:var(--star)}
 .calificar .st button{position:absolute;top:0;bottom:0;width:50%}
 
 /* hoja */
 .velo{position:fixed;inset:0;background:rgba(35,25,15,.38);z-index:20;display:flex;align-items:flex-end;justify-content:center}
-.hoja{background:var(--bg);width:100%;max-width:620px;border-radius:26px 26px 0 0;padding:12px 18px calc(26px + var(--safe-b));max-height:94dvh;overflow:auto;animation:sube .22s ease-out}
+.hoja{background:var(--bg);width:100%;max-width:620px;border-radius:26px 26px 0 0;padding:16px var(--m) calc(24px + var(--safe-b));max-height:94dvh;overflow:auto;animation:sube .22s ease-out}
 @keyframes sube{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
-.hoja .asa{width:44px;height:5px;border-radius:99px;background:#DCD2C3;margin:0 auto 14px}
+.hoja .asa{width:44px;height:5px;border-radius:99px;background:var(--line);margin:0 auto 16px}
 .ficha{display:flex;gap:16px;align-items:flex-end}
 .ficha .portada{width:112px;height:168px}
-.ficha h3{font-family:Fraunces,Georgia,serif;font-size:22px;line-height:1.15}
+.ficha h3{font-family:Fraunces,Georgia,serif;font-size:24px;line-height:1.15}
 .ficha .a{color:var(--ink-2);font-weight:800;margin-top:4px}
-.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
 .chips button{padding:8px 12px;border-radius:99px;font-weight:800;font-size:13px;background:var(--card);box-shadow:inset 0 0 0 1.5px var(--line)}
 .chips button.on{background:var(--accent);color:#fff;box-shadow:none}
 .datos{display:grid;gap:8px}
-.dato{display:flex;justify-content:space-between;gap:12px;font-size:14px;font-weight:700;padding:8px 0;border-bottom:1px solid var(--line)}
+.dato{display:flex;justify-content:space-between;gap:12px;font-size:15px;font-weight:700;padding:8px 0;border-bottom:1px solid var(--line)}
 .dato:last-child{border-bottom:0}
 .dato span:first-child{color:var(--ink-2)}
-.desc{font-size:14px;line-height:1.5;color:#41382F;white-space:pre-wrap}
+.desc{font-size:15px;line-height:1.5;color:var(--ink);white-space:pre-wrap}
 .desc.corta{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
 .resena-pareja{background:var(--accent-soft);border-radius:14px;padding:12px 14px;margin-top:8px}
 
 /* pestañas */
-nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;justify-content:space-around;align-items:center;max-width:620px;margin:0 auto;background:rgba(255,253,249,.94);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:8px 6px calc(8px + var(--safe-b))}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;justify-content:space-around;align-items:center;max-width:620px;margin:0 auto;background:var(--barra);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:8px 6px calc(8px + var(--safe-b))}
 nav.tabs button{flex:1;min-width:0;padding:4px 0;font-size:10.5px;font-weight:800;color:var(--ink-3);display:flex;flex-direction:column;align-items:center;gap:2px}
 nav.tabs button span{font-size:21px}
 nav.tabs button.on{color:var(--accent)}
@@ -143,6 +145,55 @@ nav.tabs button.on{color:var(--accent)}
 .portada-inicio .logo{width:88px;height:88px;border-radius:26px;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:44px;margin:0 auto 18px;box-shadow:0 12px 30px rgba(31,94,78,.3)}
 .portada-inicio h1{font-family:Fraunces,Georgia,serif;font-size:34px}
 .portada-inicio p{color:var(--ink-2);font-weight:700}
+
+/* ---- luz ambiental: de día entra luz por la ventana; de noche alumbra la lámpara ---- */
+:root{
+  --m:24px; --pill:#fff; --vacia:#E4DACB; --barra:rgba(255,253,249,.94);
+  --pared:linear-gradient(#E3D6C0 0%,#EEE5D5 56%,var(--bg) 100%); --luz-pared:radial-gradient(120% 70% at 90% 0%,rgba(255,255,255,.8),transparent 62%); --tabla:#9C7A52;
+  --sobre:#2A241F; --sobre-2:#5E554B; --sobre-suave:rgba(42,36,31,.08);
+  --vidrio:rgba(255,255,255,.55); --vidrio-b:rgba(255,255,255,.9); --pill-v:#fff;
+}
+@media (max-width:359px){:root{--m:16px}}
+html[data-luz="amanecer"],html[data-luz="tarde"]{--pared:linear-gradient(#E6CDB6 0%,#F0DFCC 56%,var(--bg) 100%); --luz-pared:radial-gradient(120% 70% at 90% 0%,rgba(255,200,150,.7),transparent 62%)}
+html[data-luz="noche"]{
+  color-scheme:dark;
+  --bg:#111916; --card:#1B2521; --ink:#EEF3EE; --ink-2:#A9B6AE; --ink-3:#72817A; --line:#2A3630;
+  --accent:#3E9C82; --accent-2:#57B79C; --accent-soft:#1D332C; --star:#F0B429; --warn:#E08A5E; --shadow:0 6px 22px rgba(0,0,0,.35);
+  --pill:#34423B; --vacia:#37443D; --barra:rgba(17,25,22,.92);
+  --pared:linear-gradient(#0B120F 0%,#16221D 60%,var(--bg) 100%); --luz-pared:radial-gradient(74% 48% at 76% 50%,rgba(255,188,108,.36),transparent 70%); --tabla:#5A4632;
+  --sobre:#fff; --sobre-2:rgba(255,255,255,.76); --sobre-suave:rgba(255,255,255,.13);
+  --vidrio:rgba(30,42,37,.5); --vidrio-b:rgba(255,255,255,.12); --pill-v:rgba(255,255,255,.18);
+}
+
+/* ---- el estante del año: un lomo por libro leído, sobre la pared con la luz de esta hora ---- */
+#app{position:relative;z-index:0}
+.pared{position:absolute;z-index:-1;top:0;left:0;right:0;height:var(--pared-h,0px);background:var(--luz-pared),var(--pared)}
+.con-escena .apps{background:var(--vidrio);box-shadow:inset 0 0 0 1px var(--vidrio-b);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.con-escena .apps a{color:var(--sobre-2)}
+.con-escena .apps .on{background:var(--pill-v);color:var(--sobre);box-shadow:none}
+.escena{color:var(--sobre)}
+.escena header{align-items:center}
+.escena header h1{font-family:Nunito,system-ui,sans-serif;font-size:17px;font-weight:800}
+.escena header small{color:var(--sobre-2)}
+.escena .icono{background:var(--vidrio);box-shadow:inset 0 0 0 1px var(--vidrio-b);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.hero{padding:16px var(--m) 0}
+.hero .eti{font-size:17px;font-weight:700;color:var(--sobre-2)}
+.hero .num{display:flex;align-items:baseline;gap:12px;font-family:Fraunces,Georgia,serif;font-weight:700;font-size:clamp(72px,24vw,104px);line-height:.95;letter-spacing:-.03em}
+.hero .num small{font-family:Nunito,system-ui,sans-serif;font-size:20px;font-weight:700;letter-spacing:0;color:var(--sobre-2)}
+.estante{display:flex;align-items:flex-end;gap:3px;height:96px;margin:16px var(--m) 0;padding:0 8px}
+.lomo{flex:1 1 0;min-width:3px;max-width:22px;border-radius:3px 3px 0 0;box-shadow:inset 2px 0 0 rgba(255,255,255,.16),inset -2px 0 0 rgba(0,0,0,.16)}
+.lomo.hueco{background:var(--sobre);opacity:.12;box-shadow:none}
+.tabla{height:8px;margin:0 var(--m);border-radius:2px;background:var(--tabla);box-shadow:0 8px 14px rgba(40,25,10,.2)}
+.piso{padding:24px 0 8px}
+.piso h2{font-size:17px;font-weight:800;margin:0 var(--m) 8px}
+.piso .leyendo{margin:0}
+.piso .leyendo .ly:only-child{flex-basis:100%}
+.piso .card{margin:0 var(--m)}
+.escena .ly,.escena .card{background:var(--vidrio);box-shadow:inset 0 0 0 1px var(--vidrio-b),0 12px 32px rgba(30,20,10,.12);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3)}
+.escena .ly .a,.escena .nota,.escena .vacio{color:var(--sobre-2)}
+.escena .barra{background:var(--sobre-suave)}
+.escena .btn:not(.p){background:var(--sobre-suave);color:var(--sobre)}
+
 </style>
 </head>
 <body>
@@ -795,7 +846,7 @@ function Portada(b, ancho, alto) {
 }
 function Estrellas(n, chicas) {
   if (!n) return null;
-  return h('span', { class: 'estrellas' + (chicas ? ' chicas' : ''), role: 'img', 'aria-label': `${n} de 5 estrellas`, style: 'position:relative;color:#E4DACB' }, '★★★★★',
+  return h('span', { class: 'estrellas' + (chicas ? ' chicas' : ''), role: 'img', 'aria-label': `${n} de 5 estrellas`, style: 'position:relative;color:var(--vacia)' }, '★★★★★',
     h('span', { style: `position:absolute;left:0;top:0;overflow:hidden;white-space:nowrap;color:var(--star);width:${Math.min(100, n / 5 * 100)}%` }, '★★★★★'));
 }
 function Calificar(valor, alCambiar) {
@@ -816,15 +867,39 @@ async function hacer(fn, ok) {
 
 /* ---------- render ---------- */
 const app = $('#app');
+/* ---------- luz ambiental: la app toma los colores de la hora ---------- */
+// El sol se calcula aproximado para Chihuahua (28.6° N, 106.1° O); basta para elegir la luz.
+function faseLuz(d = new Date()) {
+  const pref = localStorage.getItem('luz') || 'auto';
+  if (pref === 'claro') return 'dia';
+  if (pref === 'noche') return 'noche';
+  const n = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5), lat = 28.6 * Math.PI / 180;
+  const decl = -23.44 * Math.cos(2 * Math.PI * (n + 10) / 365) * Math.PI / 180;
+  const medio = Math.acos(Math.max(-1, Math.min(1, -Math.tan(lat) * Math.tan(decl)))) * 12 / Math.PI;
+  const mediodia = Math.min(13.5, Math.max(11.5, 12 + (106.1 - d.getTimezoneOffset() / 4) / 15));
+  const sale = mediodia - medio, pone = mediodia + medio, hr = d.getHours() + d.getMinutes() / 60;
+  return hr < sale - .75 || hr >= pone + .6 ? 'noche' : hr < sale + 1 ? 'amanecer' : hr < pone - 1.25 ? 'dia' : 'tarde';
+}
+function aplicarLuz() {
+  const f = faseLuz(), raiz = document.documentElement;
+  if (raiz.dataset.luz !== f) raiz.dataset.luz = f;
+  return f;
+}
+
 function render() {
+  const luz = aplicarLuz();
   const scroll = scrollY; app.replaceChildren();
   if (!tokenValido() && !localStorage.getItem('libros:entro')) return app.append(vistaPortada());
+  const conEscena = S.tab === 'inicio'; app.classList.toggle('con-escena', conEscena);
+  $('meta[name="theme-color"]')?.setAttribute('content', luz === 'noche' ? (conEscena ? '#0B120F' : '#111916') : conEscena ? (luz === 'dia' ? '#E3D6C0' : '#E6CDB6') : '#F6F1E9');
+  if (conEscena) app.append(h('div', { class: 'pared', 'aria-hidden': 'true' }));
   app.append(h('div', { class: 'apps' }, h('a', { href: '../' }, '🗓 Agenda'), h('span', { class: 'on' }, '📚 Librero')));
   if (!tokenValido()) app.append(h('button', { class: 'reconectar', onclick: login }, '🔄 Tu sesión de Google se pausó. Toca aquí para reconectar.'));
   if (S.error) app.append(h('div', { class: 'aviso' }, '⚠️ ' + S.error));
   app.append({ inicio: vistaInicio, librero: vistaLibrero, buscar: vistaBuscar, casa: vistaCasa, pareja: vistaPareja, ajustes: vistaAjustes }[S.tab]());
   app.append(tabs());
   if (S.hoja) app.append(S.hoja());
+  const esc = $('.escena'); if (esc) app.style.setProperty('--pared-h', esc.offsetTop + esc.offsetHeight + 'px');
   if (S.mantenerScroll) scrollTo(0, scroll); S.mantenerScroll = false;
 }
 function cabecera(titulo, sub, extra) {
@@ -839,20 +914,34 @@ function vistaPortada() {
 }
 
 /* ----- INICIO ----- */
+/* ----- el estante del año: lo leído en grande, un lomo por libro y lo que lees ahora ----- */
+function estanteDelAnio(anio, meta, este, leyendo) {
+  const alto = b => { let x = 0; for (const c of String(b.titulo)) x = (x * 33 + c.charCodeAt(0)) >>> 0; return 64 + x % 34; };
+  const orden = [...este].sort((a, b) => String(a.fin).localeCompare(String(b.fin))).slice(-60);
+  const huecos = meta ? Math.max(0, Math.min(meta - este.length, 60 - orden.length)) : orden.length ? 0 : 12;
+  const n = este.length;
+  return h('div', { class: 'escena' },
+    cabecera(S.yo.nombre ? `Hola, ${S.yo.nombre}` : 'Librero', S.cargando ? 'actualizando…' : `${S.libros.length} ${S.libros.length === 1 ? 'libro' : 'libros'} en tu librero`,
+      h('button', { class: 'icono', onclick: () => { S.tab = 'buscar'; render(); setTimeout(() => $('#q')?.focus(), 50); }, 'aria-label': 'Buscar libro' }, '🔎')),
+    h('div', { class: 'hero' }, h('div', { class: 'eti' }, `Leídos en ${anio}`),
+      h('div', { class: 'num' }, String(n), h('small', {}, meta ? `de ${meta}` : n === 1 ? 'libro' : 'libros'))),
+    h('div', { class: 'estante' },
+      orden.map(b => h('button', { class: 'lomo', style: `flex-grow:${Math.max(120, Math.min(700, Number(b.paginas) || 300))};height:${alto(b)}%;background:${colorHash(b.titulo)}`, onclick: () => abrirFicha(b), 'aria-label': b.titulo })),
+      Array.from({ length: huecos }, (_, i) => h('i', { class: 'lomo hueco', style: `flex-grow:${[300, 420, 260, 360, 500, 280][i % 6]};height:${[78, 90, 70, 84, 94, 74][i % 6]}%` }))),
+    h('div', { class: 'tabla' }),
+    h('div', { class: 'piso' }, h('h2', {}, 'Leyendo ahora'),
+      !leyendo.length ? h('div', { class: 'card vacio' }, 'Nada en curso. ', h('button', { class: 'btn chico p', onclick: () => { S.tab = 'buscar'; render(); } }, 'Busca tu próximo libro'))
+        : h('div', { class: 'leyendo' }, leyendo.map(b => h('div', { class: 'ly' },
+          h('button', { onclick: () => abrirFicha(b), 'aria-label': 'Ver ' + b.titulo }, Portada(b, 78, 117)),
+          h('div', { class: 'info' }, h('div', { class: 't' }, b.titulo), h('div', { class: 'a' }, b.autor),
+            h('div', { class: 'barra' }, h('i', { style: `width:${pct(b)}%` })),
+            h('div', { class: 'nota' }, b.paginas ? `Pág. ${b.pagina || 0} de ${b.paginas} · ${pct(b)}%` : `Pág. ${b.pagina || 0}`),
+            h('div', { class: 'acc' }, h('button', { class: 'btn chico p', onclick: () => abrirProgreso(b) }, 'Actualizar'), h('button', { class: 'btn chico', onclick: () => abrirTerminar(b) }, 'Lo terminé'))))))));
+}
 function vistaInicio() {
   const anio = new Date().getFullYear(), meta = Number(S.ajustes['meta_' + anio]) || 0, este = leidosEn(S.libros, anio);
-  const sec = h('div', {}, cabecera(S.yo.nombre ? `Hola, ${S.yo.nombre}` : 'Librero', S.cargando ? 'actualizando…' : `${S.libros.length} ${S.libros.length === 1 ? 'libro' : 'libros'} en tu librero`,
-    h('button', { class: 'icono', onclick: () => { S.tab = 'buscar'; render(); setTimeout(() => $('#q')?.focus(), 50); }, 'aria-label': 'Buscar libro' }, '🔎')));
+  const sec = h('div', {}, estanteDelAnio(anio, meta, este, del('leyendo')));
   const s = h('div', { class: 'sec' }); sec.append(s);
-  const leyendo = del('leyendo');
-  s.append(h('h2', {}, 'Leyendo ahora', h('small', {}, leyendo.length ? String(leyendo.length) : '')));
-  if (!leyendo.length) s.append(h('div', { class: 'card vacio' }, 'Nada en curso. ', h('button', { class: 'btn chico p', onclick: () => { S.tab = 'buscar'; render(); } }, 'Busca tu próximo libro')));
-  else s.append(h('div', { class: 'leyendo' }, leyendo.map(b => h('div', { class: 'ly' },
-    h('button', { onclick: () => abrirFicha(b), 'aria-label': 'Ver ' + b.titulo }, Portada(b, 78, 117)),
-    h('div', { class: 'info' }, h('div', { class: 't' }, b.titulo), h('div', { class: 'a' }, b.autor),
-      h('div', { class: 'barra' }, h('i', { style: `width:${pct(b)}%` })),
-      h('div', { class: 'nota' }, b.paginas ? `Pág. ${b.pagina || 0} de ${b.paginas} · ${pct(b)}%` : `Pág. ${b.pagina || 0}`),
-      h('div', { class: 'acc' }, h('button', { class: 'btn chico p', onclick: () => abrirProgreso(b) }, 'Actualizar'), h('button', { class: 'btn chico', onclick: () => abrirTerminar(b) }, 'Lo terminé')))))));
 
   // Reto del año
   s.append(h('h2', {}, `Reto ${anio}`));
@@ -861,7 +950,6 @@ function vistaInicio() {
   const paginas = este.reduce((t, b) => t + (Number(b.paginas) || 0), 0), califs = este.filter(b => b.calif).map(b => b.calif);
   s.append(h('div', { class: 'card' },
     meta ? h('div', { class: 'reto' },
-      h('div', { class: 'anillo', style: `--p:${Math.min(100, este.length / meta * 100)}%` }, h('div', {}, h('div', {}, h('b', {}, String(este.length)), h('br'), h('small', {}, 'de ' + meta)))),
       h('div', {}, h('b', { class: 'serif', style: 'font-size:18px' }, este.length >= meta ? '¡Reto cumplido! 🏆' : `${meta - este.length} ${meta - este.length === 1 ? 'libro' : 'libros'} para tu meta`),
         h('div', { class: 'nota', style: 'margin-top:4px' }, este.length >= meta ? `Llevas ${este.length} este año` : ritmo(meta, este.length))))
       : h('div', { class: 'fila', style: 'justify-content:space-between' }, h('div', {}, h('b', { class: 'serif', style: 'font-size:18px' }, `${este.length} leídos en ${anio}`), h('div', { class: 'nota' }, '¿Cuántos quieres leer este año?')),
@@ -1129,6 +1217,10 @@ function vistaAjustes() {
     h('p', { class: 'nota', style: 'margin:0 0 10px' }, 'En goodreads.com (desde la compu): My Books → Import and export → Export Library. Aquí subes ese archivo .csv: entran tus estantes, calificaciones, reseñas y fechas. Lo repetido no se duplica.'),
     archivo, h('button', { class: 'btn p', disabled: !!S.importando, onclick: () => archivo.click() }, S.importando || 'Importar archivo de Goodreads')));
   const anio = new Date().getFullYear();
+  const luzPref = localStorage.getItem('luz') || 'auto';
+  s.append(h('h2', {}, '🌗 Apariencia'), h('div', { class: 'card' },
+    h('div', { class: 'segm' }, [['auto', 'Según la hora'], ['claro', 'Clara'], ['noche', 'Noche']].map(([k, n]) => h('button', { class: luzPref === k ? 'on' : '', onclick: () => { localStorage.setItem('luz', k); S.mantenerScroll = true; render(); } }, n))),
+    h('p', { class: 'nota', style: 'margin:12px 0 0' }, 'Según la hora: de día entra luz por la ventana y de noche alumbra la lámpara. Vale también para la Agenda.')));
   s.append(h('h2', {}, '🎯 Reto'), h('div', { class: 'card fila', style: 'justify-content:space-between' },
     h('span', {}, `Meta ${anio}: `, h('b', {}, String(S.ajustes['meta_' + anio] || '—'))), h('button', { class: 'btn chico', onclick: abrirMeta }, 'Cambiar')));
   s.append(h('h2', {}, '💞 Pareja'), tarjetaCompartir());
@@ -1168,7 +1260,7 @@ function confeti(grande = false) {
 }
 function festejar(texto, grande = false) {
   confeti(grande);
-  const t = h('div', { style: `position:fixed;left:50%;top:38%;width:max-content;max-width:86vw;text-align:center;transform:translate(-50%,-50%) scale(.6);z-index:100;background:#fff;color:var(--ink);font-weight:800;font-size:${grande ? 24 : 19}px;padding:14px 22px;border-radius:99px;box-shadow:0 12px 40px rgba(60,40,20,.25);pointer-events:none;transition:all .35s cubic-bezier(.2,1.4,.4,1);opacity:0` }, texto);
+  const t = h('div', { style: `position:fixed;left:50%;top:38%;width:max-content;max-width:86vw;text-align:center;transform:translate(-50%,-50%) scale(.6);z-index:100;background:var(--card);color:var(--ink);font-weight:800;font-size:${grande ? 24 : 19}px;padding:14px 22px;border-radius:99px;box-shadow:0 12px 40px rgba(60,40,20,.25);pointer-events:none;transition:all .35s cubic-bezier(.2,1.4,.4,1);opacity:0` }, texto);
   document.body.append(t);
   requestAnimationFrame(() => { t.style.opacity = '1'; t.style.transform = 'translate(-50%,-50%) scale(1)'; });
   setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 400); }, grande ? 2200 : 1300);
